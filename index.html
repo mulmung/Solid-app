@@ -160,7 +160,14 @@
       <button type="button" data-v="prev">이전 결제분<small>출석 · 앱 이전 결제로 수업</small></button>
       <button type="button" data-v="same">당일취소<small>기본 차감</small></button>
       <button type="button" data-v="prior">사전취소<small>미차감</small></button>
+      <button type="button" data-v="proxy" style="grid-column:1/-1">다른 선수 회차로 출석<small>다른 선수 회차권에서 차감</small></button>
       <button type="button" data-v="" style="grid-column:1/-1">미체크<small>기록 지우기</small></button>
+    </div>
+    <div class="field" id="atProxy" hidden>
+      <label for="atFind">차감할 선수 (회차권 선수만)</label>
+      <div class="roundinfo" id="atPicked"></div>
+      <input id="atFind" placeholder="이름, 초성, 소속으로 검색" autocomplete="off">
+      <div class="results" id="atRes"></div>
     </div>
     <div class="ded" id="atDed" hidden>
       <label><input type="checkbox" id="atDeduct"> 회차 차감</label>

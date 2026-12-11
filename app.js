@@ -105,7 +105,7 @@ const mapAthlete = r => ({ id: r.id, name: r.name, team: r.team, plan: r.plan, p
 const mapPay = r => ({ id: r.id, branch: r.branch_id, aid: r.athlete_id, kind: r.kind, date: r.date, count: r.count, used: r.used || 0, price: r.price, vat: r.vat, method: r.method, memo: r.memo, month: r.month, lessonId: r.lesson_id });
 function mapLesson(r, rows) {
   const att = {}, ids = [];
-  (rows || []).forEach(x => { ids.push(x.athlete_id); if (x.status) att[x.athlete_id] = { s: x.status, deduct: x.deduct, memo: x.memo }; });
+  (rows || []).forEach(x => { ids.push(x.athlete_id); if (x.status) att[x.athlete_id] = { s: x.status, deduct: x.deduct, memo: x.memo, ct: x.charge_to || null }; });
   return { id: r.id, type: r.type, trainer: r.trainer_id, branch: r.branch_id, date: r.date, start: r.start_time.slice(0, 5), team: r.team, grade: r.grade, ids, att };
 }
 
@@ -170,17 +170,22 @@ async function loadDay(d) {
   const { data: ck } = await sb.from("checkins").select("*").eq("branch_id", curBranch).eq("work_date", d);
   const m = {}; (ck || []).forEach(c => m[c.trainer_id] = c); dayCheckins[`${curBranch}|${d}`] = m;
   const { data, error } = await sb.from("lessons")
-    .select("id,type,trainer_id,branch_id,date,start_time,team,grade,lesson_athletes(athlete_id,status,deduct,memo)")
+    .select("id,type,trainer_id,branch_id,date,start_time,team,grade,lesson_athletes(athlete_id,status,deduct,memo,charge_to)")
     .eq("date", d).eq("branch_id", curBranch).order("start_time");
   if (error) throw error;
   dayCache[`${curBranch}|${d}`] = data.map(r => mapLesson(r, r.lesson_athletes));
 }
 
 async function fetchAthleteLessons(aid) {
-  const rows = await fetchAll("lesson_athletes",
-    "athlete_id,status,deduct,memo,lesson:lessons(id,type,trainer_id,branch_id,date,start_time,team,grade)",
-    q => q.eq("athlete_id", aid));
-  return rows.filter(r => r.lesson).map(r => mapLesson(r.lesson, [r]));
+  const sel = "athlete_id,status,deduct,memo,charge_to,lesson:lessons(id,type,trainer_id,branch_id,date,start_time,team,grade)";
+  const [rows, proxy] = await Promise.all([fetchAll("lesson_athletes", sel, q => q.eq("athlete_id", aid)), fetchAll("lesson_athletes", sel, q => q.eq("charge_to", aid))]);
+  const own = rows.filter(r => r.lesson).map(r => mapLesson(r.lesson, [r]));
+  const seen = new Set(own.map(l => l.id));
+  // 다른 선수가 이 선수 회차권으로 출석한 수업: 이 선수 장부에 차감으로 표시
+  proxy.filter(r => r.lesson && !seen.has(r.lesson.id)).forEach(r => {
+    const l = mapLesson(r.lesson, []); l.att[aid] = { s: "present", deduct: true, memo: r.memo, by: r.athlete_id }; own.push(l);
+  });
+  return own;
 }
 async function loadLedger(aid) {
   const [ls, ms] = await Promise.all([fetchAthleteLessons(aid), fetchAll("measurements", "*", q => q.eq("athlete_id", aid).order("measured_on", { ascending: false }).order("id", { ascending: false }))]);
@@ -200,7 +205,8 @@ async function refresh() {
 }
 
 /* ---------- 계산 ---------- */
-const charged = x => !!x && (x.s === "present" || (x.s === "same" && x.deduct));
+const charged = x => !!x && !x.ct && (x.s === "present" || (x.s === "same" && x.deduct));
+const AN = id => (A(id) || {}).name || "다른 선수";
 const sortL = (a, b) => a.date.localeCompare(b.date) || toMin(a.start) - toMin(b.start);
 const paysOf = a => payments.filter(p => p.aid === a.id).sort((x, y) => x.date.localeCompare(y.date) || x.id - y.id);
 
@@ -265,7 +271,7 @@ function card(l, bad, showTrainer) {
       const s = document.createElement(tap ? "button" : "span");
       s.className = "nm " + (x ? x.s : "") + (tap ? " tap" : "");
       if (tap) { s.type = "button"; s.onclick = () => openAtt(a, l); s.setAttribute("aria-label", `${a.name} 출석 기록`); }
-      else s.onclick = null; s.textContent = a.name + (x && x.s !== "present" && x.s !== "prev" ? ` · ${ST[x.s]}` : ""); box.appendChild(s);
+      else s.onclick = null; s.textContent = a.name + (x && x.ct ? ` · ${AN(x.ct)} 회차` : x && x.s !== "present" && x.s !== "prev" ? ` · ${ST[x.s]}` : ""); box.appendChild(s);
     });
   }
   return el;
@@ -496,13 +502,14 @@ function renderLedger() {
       b.onclick = () => openPay(a, p);
     } else {
       const l = r.l, x = l.att[a.id], future = l.date > today;
-      const label = x ? (x.s === "prev" ? "출석 · 이전 결제분" : ST[x.s]) + (x.s === "same" ? (x.deduct ? " (차감)" : " (미차감)") : "") : future ? "예정" : "미체크";
+      const label = x && x.by ? `${esc(AN(x.by))} 출석 · 이 회차권 사용` : x && x.ct ? `출석 · ${esc(AN(x.ct))} 회차` : x ? (x.s === "prev" ? "출석 · 이전 결제분" : ST[x.s]) + (x.s === "same" ? (x.deduct ? " (차감)" : " (미차감)") : "") : future ? "예정" : "미체크";
       b.className = "lr" + (future ? " future" : "") + (x && !charged(x) ? " muted" : "");
-      const rn = map[l.id] || (x && x.s === "prev" ? "이전" : "");
+      const rn = map[l.id] || (x && x.s === "prev" ? "이전" : x && x.ct ? `${esc(AN(x.ct))} 회차` : "");
       b.innerHTML = `<span class="d">${md(l.date)}<small>${dow(l.date)}</small></span>
         <span class="c"><b style="${!x && !future ? "color:var(--warn)" : x && x.s === "same" ? "color:var(--danger)" : ""}">${label}</b><span>${l.branch !== curBranch ? `<b style="color:var(--accent);font-weight:600">${esc(BN(l.branch))}</b> · ` : ""}${l.start} · ${LABEL[l.type]} · ${esc(TN(l.trainer))}${x && x.memo ? " · " + esc(x.memo) : ""}</span></span>
         <span class="rn" style="${rn === "초과" ? "color:var(--danger)" : ""}">${rn}</span>`;
-      if (!future) b.onclick = () => canEdit(l) ? openAtt(a, l) : toast(`${TN(l.trainer)}의 수업이라 출석은 담당 트레이너가 기록해요.`);
+      const who = x && x.by ? A(x.by) : a, lx = x && x.by ? { ...l, ids: [x.by], att: { [x.by]: { s: "present", deduct: true, memo: x.memo, ct: a.id } } } : l;
+      if (!future) b.onclick = () => !who ? toast("수업한 선수를 찾을 수 없어요") : canEdit(l) ? openAtt(who, lx) : toast(`${TN(l.trainer)}의 수업이라 출석은 담당 트레이너가 기록해요.`);
     }
     lg.appendChild(b);
   });
@@ -1005,8 +1012,31 @@ const press = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.
 async function busy(btn, fn) { if (btn.disabled) return; btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
 
 /* ---------- 출석 상태 ---------- */
-let atA = null, atL = null, atS = "";
-function setAt(v) { atS = v; press("#atOpts button", "v", v); $("atDed").hidden = v !== "same"; if (v === "same" && !$("atDeduct").dataset.touched) $("atDeduct").checked = true; }
+let atA = null, atL = null, atS = "", atCt = null;
+function setAt(v) { atS = v; press("#atOpts button", "v", v); $("atDed").hidden = v !== "same"; if (v === "same" && !$("atDeduct").dataset.touched) $("atDeduct").checked = true; $("atProxy").hidden = v !== "proxy"; $("atRound").hidden = v === "proxy"; if (v === "proxy") drawProxy(); }
+/* 다른 선수 회차로 출석: 차감할 회차권 선수 고르기 */
+function drawProxy() {
+  const pk = $("atPicked"), r = $("atRes"), x = atL && atA ? atL.att[atA.id] : null;
+  if (atCt) {
+    const b = A(atCt), left = b ? status(b).left : 0, already = x && x.ct === atCt;
+    pk.className = "roundinfo" + (left - (already ? 0 : 1) < 0 ? " bad" : "");
+    pk.innerHTML = `${esc(AN(atCt))} 회차권에서 차감 · ${already ? `남은 ${left}회 (이 수업 반영됨)` : `남은 ${left}회 → ${left - 1}회`} <button type="button" class="linkbtn" id="atUnpick">다시 고르기</button>`;
+    $("atUnpick").onclick = () => { atCt = null; drawProxy(); $("atFind").focus(); };
+    $("atFind").hidden = true; r.hidden = true; return;
+  }
+  pk.className = "roundinfo"; pk.textContent = ""; $("atFind").hidden = false; r.hidden = false;
+  const q = $("atFind").value.trim();
+  const list = athletes.filter(a => a.plan === "pass" && !a.archived && a.id !== atA.id && match(a, q)).sort((a, b) => a.name.localeCompare(b.name, "ko")).slice(0, q ? 8 : 0);
+  r.innerHTML = "";
+  if (!q) { r.innerHTML = `<div class="none">회차권 주인(예: 동생) 이름을 검색해주세요.</div>`; return; }
+  if (!list.length) { r.innerHTML = `<div class="none">맞는 회차권 선수가 없어요.</div>`; return; }
+  list.forEach(a => {
+    const st = status(a), b = document.createElement("button"); b.type = "button";
+    b.innerHTML = `<b>${esc(a.name)}</b><span>${esc(a.team)} · 남은 ${st.left}회</span>`;
+    b.onclick = () => { atCt = a.id; $("atFind").value = ""; drawProxy(); }; r.appendChild(b);
+  });
+}
+$("atFind").oninput = drawProxy;
 document.querySelectorAll("#atOpts button").forEach(b => b.onclick = () => setAt(b.dataset.v));
 $("atDeduct").onchange = () => $("atDeduct").dataset.touched = "1";
 function openAtt(a, l) {
@@ -1014,7 +1044,7 @@ function openAtt(a, l) {
   $("atTitle").textContent = `${a.name} · ${md(l.date)} (${dow(l.date)})`;
   $("atSub").textContent = `${l.start}~${endOf(l)} · ${LABEL[l.type]} · ${TN(l.trainer)}`;
   $("atDeduct").checked = x ? x.deduct : true; $("atDeduct").dataset.touched = x && x.s === "same" ? "1" : "";
-  $("atMemo").value = x ? x.memo : ""; setAt(x ? x.s : ""); show($("attSheet"));
+  $("atMemo").value = x ? x.memo : ""; atCt = x && x.ct ? x.ct : null; $("atFind").value = ""; setAt(x ? (x.ct ? "proxy" : x.s) : ""); show($("attSheet"));
   fillRoundInfo(a, l);
 }
 /* 출석 창 위쪽: "이번 출석 시" 회차와 남은 횟수 */
@@ -1047,8 +1077,10 @@ async function fillRoundInfo(a, l) {
   } catch (e) { box.textContent = ""; }
 }
 $("atSave").onclick = () => busy($("atSave"), async () => {
-  const row = !atS ? { status: null, deduct: false, memo: "" }
-    : { status: atS, deduct: atS === "present" ? true : atS === "same" ? $("atDeduct").checked : false, memo: $("atMemo").value.trim() };
+  if (atS === "proxy" && !atCt) return $("atErr").textContent = "차감할 선수를 검색해서 골라주세요.";
+  const row = !atS ? { status: null, deduct: false, memo: "", charge_to: null }
+    : atS === "proxy" ? { status: "present", deduct: true, memo: $("atMemo").value.trim(), charge_to: atCt }
+    : { status: atS, deduct: atS === "present" ? true : atS === "same" ? $("atDeduct").checked : false, memo: $("atMemo").value.trim(), charge_to: null };
   const { error } = await sb.from("lesson_athletes").update(row).eq("lesson_id", atL.id).eq("athlete_id", atA.id);
   if (error) return $("atErr").textContent = friendly(error);
   close(); toast("저장했어요"); refresh();
@@ -1849,7 +1881,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
     const one = expScope !== "all";
     const scope = q => one ? q.eq("branch_id", expScope) : q;
     const [ls, ps, cks] = await Promise.all([
-      fetchAll("lessons", "id,type,trainer_id,branch_id,date,start_time,team,grade,lesson_athletes(athlete_id,status,deduct,memo)",
+      fetchAll("lessons", "id,type,trainer_id,branch_id,date,start_time,team,grade,lesson_athletes(athlete_id,status,deduct,memo,charge_to)",
         q => scope(q.gte("date", from).lte("date", to)).order("date").order("start_time")),
       fetchAll("payments", "*", q => scope(q.gte("date", from).lte("date", to)).order("date")),
       fetchAll("checkins", "*", q => scope(q.gte("work_date", from).lte("work_date", to)).order("work_date")),
@@ -1881,7 +1913,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
       l.ids.forEach(id => {
         const x = l.att[id];
         if (!x) { cU++; sub.u++; } else if (x.s === "present" || x.s === "prev") { x.s === "present" ? cP++ : cPv++; sub.p++; } else if (x.s === "prior") { cPr++; sub.pr++; } else { cS++; sub.s++; if (x.deduct) cSd++; }
-        lessonAoa.push([...base, (A(id) || {}).name || "(삭제된 선수)", x ? ST[x.s] : "미체크", charged(x) ? "차감" : "", x ? x.memo : ""]);
+        lessonAoa.push([...base, (A(id) || {}).name || "(삭제된 선수)", x ? (x.ct ? `출석 (${AN(x.ct)} 회차)` : ST[x.s]) : "미체크", charged(x) ? "차감" : x && x.ct ? `${AN(x.ct)} 차감` : "", x ? x.memo : ""]);
       });
     });
     flush();
@@ -1937,7 +1969,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
           l.ids.forEach(id => {
             const x = l.att[id];
             if (!x) u++; else if (x.s === "present" || x.s === "prev") p++; else if (x.s === "prior") pr++; else sm++;
-            const st = !x ? "미체크" : x.s === "same" ? `당일취소(${charged(x) ? "차감" : "미차감"})` : ST[x.s];
+            const st = !x ? "미체크" : x.ct ? `출석(${AN(x.ct)} 회차)` : x.s === "same" ? `당일취소(${charged(x) ? "차감" : "미차감"})` : ST[x.s];
             push([(A(id) || {}).name || "(삭제된 선수)", st, x ? x.memo : ""]);
           });
         });
