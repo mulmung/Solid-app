@@ -344,3 +344,5 @@ input[type="time"]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}
 .salnote{font-size:13px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:10px 12px}
 .vatbox .kv small{font-size:12px;color:var(--muted);font-weight:400}
 .vatbox .kv span:first-child{min-width:0;overflow-wrap:anywhere}
+
+#atRound{cursor:pointer}

@@ -52,7 +52,7 @@ let recent = {};               // `${athleteId}-${trainerId}` → 최근 수업�
 let dayCache = {};             // 날짜 → 수업 목록
 let ledgerLessons = null;      // 열린 선수의 전체 수업
 let cur = parse(todayIso());
-let tab = "sched", view = "trainer", ledgerId = null;
+let tab = "sched", view = "trainer", ledgerId = null, ledgerFrom = null;
 try { const v = localStorage.getItem("solid.view"); if (["trainer", "time", "mine"].includes(v)) view = v; } catch (e) {}
 function setView(v) { view = v; try { localStorage.setItem("solid.view", v); } catch (e) {} render(); }
 
@@ -986,7 +986,7 @@ function close(next) {
     else { ignorePop = true; history.back(); }
   }
 }
-function leaveLedger() { if (layer() === "ledger") history.back(); else { ledgerId = null; render(); } }
+function leaveLedger() { if (layer() === "ledger") history.back(); else { ledgerId = null; if (ledgerFrom === "sched") tab = "sched"; ledgerFrom = null; render(); } }
 window.addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; return; }
   if (openSheetEl) { hideSheet(); return; }
@@ -1001,7 +1001,7 @@ window.addEventListener("popstate", () => {
   if (rankOpen && layer() !== "rank" && layer() !== "rankdiv") { rankOpen = false; rankDiv = null; render(); return; }
   if (workOpen && layer() !== "work") { workOpen = false; render(); return; }
   if (tplOpen && layer() !== "tpl") { tplOpen = false; render(); return; }
-  if (ledgerId && layer() !== "ledger") { ledgerId = null; render(); }
+  if (ledgerId && layer() !== "ledger") { ledgerId = null; if (ledgerFrom === "sched") tab = "sched"; ledgerFrom = null; render(); }
 });
 $("scrim").onclick = () => close(); document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => close());
 function confirmBtn(btn, label, fn) {
@@ -1037,6 +1037,15 @@ function drawProxy() {
   });
 }
 $("atFind").oninput = drawProxy;
+/* 출석 창 → 그 선수 장부 (스케줄에서 왔으면 뒤로가기 시 스케줄로) */
+function goLedger() {
+  const a = atA; if (!a) return;
+  ledgerTab = "pay";
+  if (ledgerId) { close(); if (ledgerId !== a.id) { ledgerId = a.id; ledgerLessons = null; render(); window.scrollTo(0, 0); loadLedger(a.id).then(() => { if (ledgerId === a.id) render(); }).catch(e => toast(friendly(e), true)); } return; }
+  ledgerFrom = tab === "sched" ? "sched" : null;
+  close("ledger"); tab = "roll"; openLedger(a.id);
+}
+$("atLedger").onclick = goLedger; $("atRound").onclick = goLedger;
 document.querySelectorAll("#atOpts button").forEach(b => b.onclick = () => setAt(b.dataset.v));
 $("atDeduct").onchange = () => $("atDeduct").dataset.touched = "1";
 function openAtt(a, l) {
@@ -1492,8 +1501,8 @@ $("todayBtn").onclick = () => { cur = parse(todayIso()); render(); };
 document.querySelectorAll('input[type="date"], input[type="month"]').forEach(inp => inp.addEventListener("click", () => { try { inp.showPicker(); } catch (e) {} }));
 $("datePick").onchange = e => { if (e.target.value) { cur = parse(e.target.value); render(); } };
 $("vTrainer").onclick = () => setView("trainer"); $("vTime").onclick = () => setView("time"); $("vMine").onclick = () => setView("mine");
-$("tabS").onclick = () => { mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
-$("tabR").onclick = () => { mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
+$("tabS").onclick = () => { ledgerFrom = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
+$("tabR").onclick = () => { ledgerFrom = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
 $("backBtn").onclick = leaveLedger;
 $("aSearch").oninput = renderList;
 $("branchSel").onchange = e => { setBranch(Number(e.target.value)); if (ledgerId) leaveLedger(); render(); };
