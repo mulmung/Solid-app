@@ -346,3 +346,32 @@ input[type="time"]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.7}
 .vatbox .kv span:first-child{min-width:0;overflow-wrap:anywhere}
 
 #atRound{cursor:pointer}
+
+/* ---------- 화면 다듬기 (skeleton·snackbar·badge 등) ---------- */
+/* skeleton */
+.skel{display:grid;gap:10px}
+.sk-row{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.sk-a,.sk-b{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,#e9edf3 0%,#f5f7fa 50%,#e9edf3 100%);background-size:200% 100%;animation:shim 1.2s ease-in-out infinite}
+.sk-b{height:30px}
+@keyframes shim{from{background-position:100% 0}to{background-position:-100% 0}}
+/* snackbar */
+.snack{position:fixed;left:50%;width:max-content;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:41;display:flex;align-items:center;gap:14px;background:var(--fg);color:var(--surface);padding:8px 8px 8px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 6px 18px rgb(0 0 0/.25)}
+.snack span{min-width:0;overflow-wrap:anywhere}
+.snack button{flex:none;border:0;background:none;color:#8fb8ff;font-weight:700;font-size:14px;padding:8px 10px;border-radius:8px;min-height:36px}
+/* 성공 toast 체크 */
+.toast{display:flex;align-items:center;gap:8px}.toast[hidden]{display:none}
+.toast .tick{width:18px;height:18px;flex:none;color:#7ee2a8}
+/* badge */
+.ib{position:relative}
+.nbadge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid var(--surface);font-family:var(--sans)}
+/* sticky 월 구분줄 */
+.ledger{overflow:clip}
+.ledger .monthbar{position:sticky;top:calc(var(--hdrH,0px) + env(safe-area-inset-top,0px));z-index:2}
+/* empty state 버튼 */
+.emptyact{margin-top:12px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:10px 16px;min-height:44px}
+/* button loading */
+button.busy{position:relative;color:transparent!important}
+button.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid currentColor;border-color:rgb(255 255 255/.9) rgb(255 255 255/.9) rgb(255 255 255/.9) transparent;animation:spin .7s linear infinite}
+button.busy:not(.primary)::after{border-color:var(--accent) var(--accent) var(--accent) transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sk-a,.sk-b,button.busy::after{animation:none}}

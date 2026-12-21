@@ -77,8 +77,22 @@ const canEdit = l => isSuper() || (me && l.trainer === me.id) || isManagerOf(l.b
 
 /* ---------- 알림 ---------- */
 let toastTimer;
+/* skeleton 로딩 */
+const SKEL = (n = 4) => `<div class="skel" role="status" aria-label="불러오는 중">${'<div class="sk-row"><span class="sk-a"></span><span class="sk-b"></span></div>'.repeat(n)}</div>`;
+/* 되돌리기 snackbar */
+let snackTimer;
+function snack(msg, label, onAct) {
+  let el = $("snack");
+  if (!el) { el = document.createElement("div"); el.id = "snack"; el.className = "snack"; el.setAttribute("role", "status"); el.innerHTML = `<span></span><button type="button"></button>`; document.body.appendChild(el); }
+  $("toast").hidden = true;
+  el.querySelector("span").textContent = msg; const b = el.querySelector("button"); b.textContent = label;
+  b.onclick = () => { el.hidden = true; clearTimeout(snackTimer); onAct(); };
+  el.hidden = false; clearTimeout(snackTimer); snackTimer = setTimeout(() => el.hidden = true, 6000);
+}
 function toast(msg, isErr) {
   const t = $("toast"); t.textContent = msg; t.className = "toast" + (isErr ? " err" : ""); t.hidden = false;
+  if (!isErr) t.insertAdjacentHTML("afterbegin", `<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`);
+  const sn = $("snack"); if (sn) sn.hidden = true;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, isErr || msg.length > 40 ? 7000 : 2200);
 }
 function friendly(err) {
@@ -285,7 +299,7 @@ async function renderSched() {
   if (!curBranch) { $("summary").innerHTML = ""; list.innerHTML = `<div class="empty">배정된 지점이 없어요.<br>관리자에게 지점 배정을 요청하세요.</div>`; return; }
   const key = `${curBranch}|${d}`;
   if (!dayCache[key]) {
-    $("summary").innerHTML = ""; list.innerHTML = `<div class="loading">불러오는 중…</div>`;
+    $("summary").innerHTML = ""; list.innerHTML = `${SKEL()}`;
     try { await loadDay(d); } catch (e) { list.innerHTML = `<div class="empty">${esc(friendly(e))}</div>`; return; }
     if (tab !== "sched" || iso(cur) !== d || `${curBranch}|${d}` !== key) return; // 그사이 화면이 바뀜
   }
@@ -347,7 +361,7 @@ async function renderWork() {
   const box = $("list"); $("summary").innerHTML = "";
   if (d > today) { box.innerHTML = `<div class="empty">아직 지나지 않은 날이에요.</div>`; return; }
   if (!workCache[d]) {
-    box.innerHTML = `<div class="loading">불러오는 중…</div>`;
+    box.innerHTML = `${SKEL()}`;
     const { data, error } = await sb.rpc("checkin_board", { p_date: d });
     if (error) { box.innerHTML = `<div class="empty">${esc(friendly(error))}</div>`; return; }
     workCache[d] = data || [];
@@ -439,7 +453,12 @@ function renderList() {
   };
   if (!here.length) { box.innerHTML = `<div class="empty">아직 등록된 선수가 없어요.<br>아래 <b>+ 선수 등록</b>으로 시작하세요.</div>`; archBtn(); return; }
 
-  if (!list.length) { box.innerHTML = `<div class="empty">${q ? `'${esc(q)}'에 맞는 선수가 없어요.` : "해당하는 선수가 없어요."}</div>`; archBtn(); return; }
+  if (!list.length) {
+    const canNew = q && !listFilter && /[가-힣a-zA-Z]/.test(q) && !/[ㄱ-ㅎㅏ-ㅣ]/.test(q);
+    box.innerHTML = `<div class="empty">${q ? `'${esc(q)}'에 맞는 선수가 없어요.` : "해당하는 선수가 없어요."}${canNew ? `<br><button type="button" class="emptyact" id="emptyNew">+ '${esc(q)}' 선수 등록</button>` : ""}</div>`;
+    if (canNew) $("emptyNew").onclick = () => { openAthForm(null); $("aName").value = q; $("aTeam").focus(); };
+    archBtn(); return;
+  }
   const wrap = document.createElement("div"); wrap.className = "plist";
   list.forEach(a => {
     const s = status(a); const u = (stats[a.id] || {}).unchecked || 0; const b = document.createElement("button"); b.className = "prow";
@@ -471,7 +490,7 @@ function renderLedger() {
   $("lgSub").textContent = `${a.archived ? "보관됨 · " : ""}${[...(athleteBr[a.id] || [])].map(BN).join("·")} · ${a.team}${a.by ? " · " + ageText(a) : ""} · ${PLAN[a.plan]} · 단가 ${won(a.price)}`;
   $("summary").innerHTML = "";
   const box = $("list");
-  if (!ledgerLessons) { box.innerHTML = `<div class="loading">불러오는 중…</div>`; return; }
+  if (!ledgerLessons) { box.innerHTML = `${SKEL()}`; return; }
   const s = status(a); const ls = ledgerLessons.slice().sort(sortL); const map = rounds(a, ls); const today = todayIso();
   let top = "";
   if (a.plan === "pass") top = `<div><div class="hint">남은 회차</div><div class="big num" style="color:var(--${s.left <= 0 ? "danger" : s.left === 1 ? "warn" : "ok"})">${s.left}<span style="font-size:15px;color:var(--muted)"> / ${s.total}</span></div></div>`;
@@ -635,7 +654,7 @@ async function renderRank() {
   $("rkM").setAttribute("aria-pressed", rankG === "M"); $("rkF").setAttribute("aria-pressed", rankG === "F");
   const box = $("list"); $("summary").innerHTML = "";
   if (!rankData) {
-    box.innerHTML = `<div class="loading">불러오는 중…</div>`;
+    box.innerHTML = `${SKEL()}`;
     try { await loadRank(); } catch (e) { box.innerHTML = `<div class="empty">${esc(friendly(e))}</div>`; return; }
     if (!rankOpen) return;
   }
@@ -948,7 +967,16 @@ $("ldGo").onclick = () => busy($("ldGo"), async () => {
   if (done) { if (done === todo.length) close(); toast(`고정 수업 ${done}개를 추가했어요`); refresh(); }
 });
 
+/* 출석부 아이콘에 미체크 수 badge */
+function drawUncBadge() {
+  const btn = $("tabR"); let b = btn.querySelector(".nbadge");
+  const n = me && curBranch ? athletesHere().reduce((s, a) => s + ((stats[a.id] || {}).unchecked || 0), 0) : 0;
+  if (!b) { b = document.createElement("span"); b.className = "nbadge"; btn.appendChild(b); }
+  b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n;
+  btn.setAttribute("aria-label", n ? `출석부 · 미체크 ${n}건` : "출석부");
+}
 function render() {
+  drawUncBadge();
   $("tabS").setAttribute("aria-pressed", tab === "sched"); $("tabR").setAttribute("aria-pressed", tab === "roll");
   $("hSal").hidden = !salOpen;
   $("salBtn").hidden = !me || me.position === "ceo"; $("salAllBtn").hidden = !(isSuper() || managedBranches().length);
@@ -1009,7 +1037,7 @@ function confirmBtn(btn, label, fn) {
   btn.dataset.c = ""; fn();
 }
 const press = (sel, attr, val) => document.querySelectorAll(sel).forEach(b => b.setAttribute("aria-pressed", b.dataset[attr] === val));
-async function busy(btn, fn) { if (btn.disabled) return; btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } }
+async function busy(btn, fn) { if (btn.disabled) return; btn.disabled = true; btn.classList.add("busy"); btn.setAttribute("aria-busy", "true"); try { await fn(); } finally { btn.disabled = false; btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); } }
 
 /* ---------- 출석 상태 ---------- */
 let atA = null, atL = null, atS = "", atCt = null;
@@ -1090,9 +1118,17 @@ $("atSave").onclick = () => busy($("atSave"), async () => {
   const row = !atS ? { status: null, deduct: false, memo: "", charge_to: null }
     : atS === "proxy" ? { status: "present", deduct: true, memo: $("atMemo").value.trim(), charge_to: atCt }
     : { status: atS, deduct: atS === "present" ? true : atS === "same" ? $("atDeduct").checked : false, memo: $("atMemo").value.trim(), charge_to: null };
-  const { error } = await sb.from("lesson_athletes").update(row).eq("lesson_id", atL.id).eq("athlete_id", atA.id);
+  const px = atL.att[atA.id], prev = px ? { status: px.s, deduct: px.deduct, memo: px.memo || "", charge_to: px.ct || null } : { status: null, deduct: false, memo: "", charge_to: null };
+  const lid = atL.id, aid = atA.id, nm = atA.name;
+  const { error } = await sb.from("lesson_athletes").update(row).eq("lesson_id", lid).eq("athlete_id", aid);
   if (error) return $("atErr").textContent = friendly(error);
-  close(); toast("저장했어요"); refresh();
+  const what = !atS ? "미체크로 바꿨어요" : atS === "proxy" ? `${AN(atCt)} 회차로 출석` : `${ST[atS]}${atS === "same" ? (row.deduct ? "(차감)" : "(미차감)") : ""} 저장`;
+  close(); refresh();
+  snack(`${nm} · ${what}`, "되돌리기", async () => {
+    const { error: e2 } = await sb.from("lesson_athletes").update(prev).eq("lesson_id", lid).eq("athlete_id", aid);
+    if (e2) return toast(friendly(e2), true);
+    toast("되돌렸어요"); refresh();
+  });
 });
 
 /* ---------- 결제 기록 ---------- */
@@ -1669,7 +1705,7 @@ async function renderSal() {
   const t = salWho ? T(salWho) : null;
   $("slTitle").textContent = showList ? "트레이너 급여" : t && t.id === me.id ? "내 급여" : `${t ? t.name : ""} 트레이너 급여`;
   $("slSub2").textContent = t && !showList ? [POS[t.position], homeBranch(t) ? BN(homeBranch(t)) : ""].filter(Boolean).join(" · ") : "";
-  if (!salData || salData.key !== `${iso(salMonth)}|${salList ? "all" : salWho}`) box.innerHTML = `<div class="loading">불러오는 중…</div>`;
+  if (!salData || salData.key !== `${iso(salMonth)}|${salList ? "all" : salWho}`) box.innerHTML = `${SKEL()}`;
   let d; try { d = await salLoad(); } catch (e) { box.innerHTML = `<div class="empty">${esc(friendly(e))}</div>`; return; }
   if (!d || !salOpen) return;
   const mStart = iso(salMonth);
@@ -2032,7 +2068,7 @@ async function enter(session) {
   $("meLabel").textContent = `${me.name} 트레이너`;
   $("meSub").textContent = "트레이너";
   $("authView").hidden = true; $("appView").hidden = false;
-  $("list").innerHTML = `<div class="loading">불러오는 중…</div>`;
+  $("list").innerHTML = `${SKEL()}`;
   try { await loadBase(); } catch (e) { toast(friendly(e), true); }
   lastLoad = Date.now(); render(); startLive();
 }
@@ -2042,3 +2078,6 @@ sb.auth.onAuthStateChange((evt, session) => {
   if (uid === entered && evt !== "SIGNED_OUT") return; // 토큰 갱신 등은 무시
   entered = uid; setTimeout(() => enter(session), 0);
 });
+
+/* 월 구분줄 sticky 위치용 헤더 높이 */
+{ const hd = document.querySelector("header"); const setH = () => document.documentElement.style.setProperty("--hdrH", hd.offsetHeight + "px"); const hro = new ResizeObserver(setH); hro.observe(hd); setH(); }
