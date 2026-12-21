@@ -417,21 +417,42 @@ $("wkNext").onclick = () => { workDay = new Date(workDay); workDay.setDate(workD
 $("wkPick").onchange = e => { if (e.target.value) { workDay = parse(e.target.value); renderWork(); } };
 
 /* ---------- 출석부: 선수 목록 ---------- */
-let listFilter = null; // null | "pay" | "unc"
-let showArchived = false;
+let listFilter = null; // null | "pay" | "unc" | "pass" | "monthly" | "visit"
+let showArchived = false, listSort = "name", listAnimKey = "";
+try { const v = localStorage.getItem("solid.listSort"); if (["name", "left", "recent"].includes(v)) listSort = v; } catch (e) {}
 const needsPay = a => status(a).chip[0] === "bad";
 const hasUnc = a => ((stats[a.id] || {}).unchecked || 0) > 0;
+const CHO_BASE = { "ㄲ": "ㄱ", "ㄸ": "ㄷ", "ㅃ": "ㅂ", "ㅆ": "ㅅ", "ㅉ": "ㅈ" };
+const IDX = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ".split("");
+const choOf = n => { const c = cho(n || "")[0] || "#"; const b = CHO_BASE[c] || c; return IDX.includes(b) ? b : "#"; };
+const lastLesson = a => { let m = ""; for (const k in recent) if (k.startsWith(a.id + "-") && recent[k] > m) m = recent[k]; return m; };
+/* 남은 회차 원: 마지막 회차권 크기를 기준으로 채움 */
+function ringHtml(a, s) {
+  const units = paysOf(a).filter(p => p.kind === "pass" || p.kind === "trial" || p.kind === "carry");
+  const size = units.length ? Math.max(1, units[units.length - 1].count) : 10;
+  const f = Math.max(0, Math.min(1, s.left / size)), r = 15, c = +(2 * Math.PI * r).toFixed(2);
+  const k = s.left <= 0 ? "bad" : s.left <= 2 ? "warn" : "";
+  return `<span class="ring ${k}" aria-label="${esc(s.chip[1])}"><svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${r}" class="rt"/><circle cx="19" cy="19" r="${r}" class="rf" style="--c:${c};stroke-dasharray:${c};stroke-dashoffset:${(c * (1 - f)).toFixed(2)}"/></svg><em>${s.left < 0 ? "+" + (-s.left) : s.left}</em></span>`;
+}
 function renderList() {
   const q = $("aSearch").value.trim();
   const here = athletesHere();
   const need = here.filter(needsPay).length;
   const unc = here.reduce((s, a) => s + ((stats[a.id] || {}).unchecked || 0), 0);
   if ((listFilter === "pay" && !need) || (listFilter === "unc" && !unc)) listFilter = null;
-  const list = here.filter(a => match(a, q) && (listFilter !== "pay" || needsPay(a)) && (listFilter !== "unc" || hasUnc(a)))
-    .sort((x, y) => x.name.localeCompare(y.name, "ko"));
-  const chip = (key, cls, text) => `<button type="button" class="chip ${cls} fchip" data-f="${key}" aria-pressed="${listFilter === key}">${text}${listFilter === key ? " ✕" : ""}</button>`;
-  $("summary").innerHTML = `<span>${esc(BN(curBranch))} 선수 ${here.length}명</span>${need ? chip("pay", "bad", `결제 확인 ${need}명`) : ""}${unc ? chip("unc", "warn", `출석 미체크 ${unc}건`) : ""}${listFilter ? `<span class="hint">${list.length}명 보는 중</span>` : ""}`;
-  $("summary").querySelectorAll(".fchip").forEach(b => b.onclick = () => { listFilter = listFilter === b.dataset.f ? null : b.dataset.f; renderList(); });
+  const pass = f => !f || (f === "pay" ? needsPay : f === "unc" ? hasUnc : a => a.plan === f);
+  const fl = listFilter ? pass(listFilter) : () => true;
+  let list = here.filter(a => match(a, q) && fl(a));
+  const byName = (x, y) => x.name.localeCompare(y.name, "ko");
+  if (listSort === "left") list.sort((x, y) => (x.plan === "pass" ? status(x).left : 1e6) - (y.plan === "pass" ? status(y).left : 1e6) || byName(x, y));
+  else if (listSort === "recent") list.sort((x, y) => lastLesson(y).localeCompare(lastLesson(x)) || byName(x, y));
+  else list.sort(byName);
+  // 필터 칩 한 줄
+  const chip = (key, cls, text, n) => `<button type="button" class="fchip2 ${cls}" data-f="${key}" aria-pressed="${listFilter === key}">${text}${n != null ? ` <b>${n}</b>` : ""}</button>`;
+  $("summary").innerHTML = `<div class="fchips">${chip("", "", "전체", here.length)}${need ? chip("pay", "r", "결제 확인", need) : ""}${unc ? chip("unc", "y", "미체크", unc) : ""}${chip("pass", "", "회차권")}${chip("monthly", "", "월 정산")}${chip("visit", "", "매회 결제")}</div>
+    <div class="lsort"><span>${list.length}명${listFilter || q ? " 보는 중" : ""}</span><label><select id="lSort" aria-label="정렬"><option value="name">이름순</option><option value="left">남은 회차 적은 순</option><option value="recent">최근 수업순</option></select></label></div>`;
+  $("summary").querySelectorAll(".fchip2").forEach(b => { b.setAttribute("aria-pressed", (listFilter || "") === b.dataset.f); b.onclick = () => { const f = b.dataset.f || null; listFilter = listFilter === f ? null : f; renderList(); }; });
+  $("lSort").value = listSort; $("lSort").onchange = e => { listSort = e.target.value; try { localStorage.setItem("solid.listSort", listSort); } catch (x) {} renderList(); };
   const box = $("list"); box.innerHTML = "";
   if (!curBranch) { box.innerHTML = `<div class="empty">배정된 지점이 없어요.<br>관리자에게 지점 배정을 요청하세요.</div>`; return; }
   const arch = archivedHere();
@@ -443,7 +464,7 @@ function renderList() {
     box.appendChild(b);
     if (showArchived) {
       const w = document.createElement("div"); w.className = "plist";
-      arch.filter(a => match(a, q)).sort((x, y) => x.name.localeCompare(y.name, "ko")).forEach(a => {
+      arch.filter(a => match(a, q)).sort(byName).forEach(a => {
         const r = document.createElement("button"); r.className = "prow archived";
         r.innerHTML = `<span class="n">${esc(a.name)}</span><span class="s">${esc(a.team)}${a.by ? " · " + ageText(a) : ""} · ${PLAN[a.plan]}</span><span class="st"><span class="chip plain">보관됨</span></span>`;
         r.onclick = () => openLedger(a.id); w.appendChild(r);
@@ -452,18 +473,24 @@ function renderList() {
     }
   };
   if (!here.length) { box.innerHTML = `<div class="empty">아직 등록된 선수가 없어요.<br>아래 <b>+ 선수 등록</b>으로 시작하세요.</div>`; archBtn(); return; }
-
   if (!list.length) {
     const canNew = q && !listFilter && /[가-힣a-zA-Z]/.test(q) && !/[ㄱ-ㅎㅏ-ㅣ]/.test(q);
     box.innerHTML = `<div class="empty">${q ? `'${esc(q)}'에 맞는 선수가 없어요.` : "해당하는 선수가 없어요."}${canNew ? `<br><button type="button" class="emptyact" id="emptyNew">+ '${esc(q)}' 선수 등록</button>` : ""}</div>`;
     if (canNew) $("emptyNew").onclick = () => { openAthForm(null); $("aName").value = q; $("aTeam").focus(); };
     archBtn(); return;
   }
-  const wrap = document.createElement("div"); wrap.className = "plist";
+  // 처음 들어올 때·필터·정렬이 바뀔 때만 차례로 나타나기
+  const key = `${curBranch}|${listFilter}|${listSort}|${q ? "q" : ""}`, anim = key !== listAnimKey; listAnimKey = key;
+  const wrap = document.createElement("div"); wrap.className = "alist" + (anim ? " anim" : "");
+  const grouped = false; // 초성 묶음은 쓰지 않음 (검색으로 찾기)
+  let lastG = "", n = 0;
   list.forEach(a => {
-    const s = status(a); const u = (stats[a.id] || {}).unchecked || 0; const b = document.createElement("button"); b.className = "prow";
-    b.innerHTML = `<span class="n">${esc(a.name)}</span><span class="s">${esc(a.team)}${a.by ? " · " + ageText(a) : ""} · ${PLAN[a.plan]}${athleteBr[a.id] && athleteBr[a.id].size > 1 ? " · 여러 지점" : ""}</span>
-    <span class="st"><span class="chip ${s.chip[0]}">${s.chip[1]}</span>${u ? `<span class="chip warn">미체크 ${u}</span>` : ""}</span>`;
+    if (grouped) { const g = choOf(a.name); if (g !== lastG) { lastG = g; const h = document.createElement("div"); h.className = "agrp"; h.id = "grp-" + g; h.textContent = g; wrap.appendChild(h); } }
+    const s = status(a), u = (stats[a.id] || {}).unchecked || 0;
+    const b = document.createElement("button"); b.type = "button"; b.className = "arow";
+    if (anim && n < 14) b.style.animationDelay = `${n * 28}ms`; n++;
+    const right = a.plan === "pass" ? ringHtml(a, s) : `<span class="atxt ${s.chip[0] === "bad" ? "bad" : ""}">${esc(s.chip[1])}</span>`;
+    b.innerHTML = `<span class="av ${a.plan}" aria-hidden="true">${esc((a.name || "?")[0])}</span><span class="anm"><b>${esc(a.name)}${u ? `<i class="udot" title="미체크 ${u}건"></i>` : ""}</b><span>${esc(a.team)}${a.by ? " · " + ageText(a) : ""} · ${PLAN[a.plan]}${athleteBr[a.id] && athleteBr[a.id].size > 1 ? " · 여러 지점" : ""}</span></span>${right}`;
     b.onclick = () => openLedger(a.id); wrap.appendChild(b);
   });
   box.appendChild(wrap);
@@ -971,7 +998,7 @@ $("ldGo").onclick = () => busy($("ldGo"), async () => {
 function drawUncBadge() {
   const btn = $("tabR"); let b = btn.querySelector(".nbadge");
   const n = me && curBranch ? athletesHere().reduce((s, a) => s + ((stats[a.id] || {}).unchecked || 0), 0) : 0;
-  if (!b) { b = document.createElement("span"); b.className = "nbadge"; btn.appendChild(b); }
+  if (!b) { b = document.createElement("span"); b.className = "nbadge"; (btn.querySelector(".dt b") || btn).appendChild(b); }
   b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n;
   btn.setAttribute("aria-label", n ? `출석부 · 미체크 ${n}건` : "출석부");
   // 메뉴 버튼에도 점 표시
@@ -2130,3 +2157,6 @@ sb.auth.onAuthStateChange((evt, session) => {
     }
   }, { passive: true });
 }
+
+/* 스크롤하면 + 버튼 줄어들기 */
+{ let lastY = window.scrollY; addEventListener("scroll", () => { const y = window.scrollY, f = $("fab"); if (Math.abs(y - lastY) < 6) return; f.classList.toggle("mini", y > lastY && y > 80); lastY = y; }, { passive: true }); }

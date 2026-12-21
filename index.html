@@ -30,6 +30,14 @@
 </div>
 
 <!-- 앱 -->
+<!-- 리퀴드 글래스: 뒤 화면을 살짝 굴절시키는 필터 (크롬 계열에서 동작, 다른 브라우저는 흐림만) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="lgRefract" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.006 0.011" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2.5" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="46" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 <div id="appView" hidden>
 <header>
   <div class="wrap">
@@ -37,21 +45,23 @@
       <div class="gearwrap">
         <button class="ib menub" id="gearBtn" aria-label="메뉴" aria-expanded="false" aria-controls="gearMenu" title="메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h11"/></svg></button>
         <aside class="drawer" id="gearMenu" hidden aria-label="메뉴">
-          <div class="who"><span class="logo">SOLID PHYSICAL</span><b id="meLabel"></b><span id="meSub"></span></div>
-          <nav class="dnav" aria-label="화면">
-            <button type="button" id="tabS" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>스케줄</span></button>
-            <button type="button" id="tabR" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="m8.8 13 2.3 2.3 4.2-4.6"/></svg><span>출석부</span></button>
-            <button type="button" id="mgrBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.5 14.6c2.6-.3 4.6 1.4 5 4.4"/></svg><span>트레이너 관리</span></button>
-          </nav>
-          <div class="dsec">
-            <button type="button" id="salBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>내 급여</button>
-            <button type="button" id="salAllBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></svg>트레이너 급여</button>
-            <button type="button" id="expBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>데이터 내보내기</button>
-            <button type="button" id="pwBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>비밀번호 변경</button>
+          <div class="dhead"><span class="dlogo" aria-hidden="true">S</span><div class="who"><b>솔리드 피지컬</b><span><span id="meLabel"></span> · <span id="meSub"></span></span></div><button type="button" class="dclose" aria-label="메뉴 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <div class="dsec"><div class="dlab">메뉴</div>
+            <button type="button" id="tabS" aria-pressed="true"><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8 14h2M14 14h2M8 17h2"/></svg></span><span class="dt"><b>스케줄</b><small>날짜별 수업 · 출석 체크</small></span></button>
+            <button type="button" id="tabR" aria-pressed="false"><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="m8.8 13 2.3 2.3 4.2-4.6"/></svg></span><span class="dt"><b>출석부</b><small>선수별 장부 · 결제 기록</small></span></button>
+          </div>
+          <div class="dsec"><div class="dlab">관리</div>
+            <button type="button" id="mgrBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.5 14.6c2.6-.3 4.6 1.4 5 4.4"/></svg></span><span class="dt"><b>트레이너 관리</b><small>지점 · 트레이너 등록</small></span></button>
+            <button type="button" id="salAllBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></svg></span><span class="dt"><b>트레이너 급여</b><small>지점별 예상 급여</small></span></button>
+            <button type="button" id="expBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><span class="dt"><b>데이터 내보내기</b><small>기간 · 지점 골라 엑셀로</small></span></button>
+          </div>
+          <div class="dsec"><div class="dlab">내 정보</div>
+            <button type="button" id="salBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg></span><span class="dt"><b>내 급여</b><small>이번 달 예상 · 급여 설정</small></span></button>
+            <button type="button" id="pwBtn"><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="dt"><b>비밀번호 변경</b><small>내 계정 비밀번호</small></span></button>
           </div>
           <div class="dfoot">
             <button type="button" id="verBtn" class="ver">버전 <span id="verNum"></span> · 업데이트 내역</button>
-            <button type="button" id="logoutBtn" class="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>로그아웃</button>
+            <button type="button" id="logoutBtn" class="out"><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></span><span class="dt"><b>로그아웃</b></span></button>
           </div>
         </aside>
       </div>
