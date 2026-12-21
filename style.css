@@ -519,3 +519,27 @@ main .wrap{min-width:0}
 .drawer .dsec button[aria-pressed="true"] .dic{background:linear-gradient(145deg,#3b7bf0,#1f5fd6);border-color:rgb(255 255 255/.5);box-shadow:inset 1px 1px 0 rgb(255 255 255/.45),0 6px 14px rgb(31 95 214/.35)}
 .dlogo{background:linear-gradient(145deg,#3b7bf0,#1f5fd6);box-shadow:inset 1px 1px 0 rgb(255 255 255/.45),0 6px 14px rgb(31 95 214/.35)}
 .drawer .dsec button:hover,.drawer .dfoot button:hover{background:rgb(255 255 255/.45)}
+
+/* ---------- 메뉴 v3: 떠 있는 상자 + 내 정보 카드 ---------- */
+.drawer{top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  width:min(320px,calc(100vw - 40px));border-radius:28px;border:1px solid rgb(255 255 255/.85);
+  padding:14px 12px 12px;animation:boxIn .3s cubic-bezier(.2,.9,.3,1)}
+@keyframes boxIn{from{transform:translateX(-24px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+.dhead{padding:2px 2px 0 6px;gap:10px}
+.dlogo{width:32px;height:32px;border-radius:10px;font-size:15px}
+.dapp{flex:1;font-weight:800;font-size:16px}
+.dme{margin:12px 2px 2px;padding:14px;border-radius:20px;background:linear-gradient(145deg,rgb(255 255 255/.92),rgb(255 255 255/.6));border:1px solid #fff;
+  box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 2px rgb(19 33 58/.05),0 4px 14px rgb(19 33 58/.08)}
+.dme-n{font-size:21px;font-weight:800;line-height:1.25}
+.dme-n small{font-size:14px;font-weight:600;color:var(--muted);margin-left:5px}
+.dme-c{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.mc{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;background:#eef2f8;color:var(--muted)}
+.mc.p{background:var(--fg);color:#fff}.mc.b{background:#e3edff;color:var(--accent)}.mc.g{background:var(--ok-bg);color:var(--ok)}
+@media (prefers-reduced-motion:reduce){.drawer{animation:none}}
+
+/* 내 정보까지 고정, 아래 메뉴만 스크롤 */
+.drawer{overflow:hidden}
+.dhead,.dme{flex:none}
+.dscroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;margin:6px -12px 0;padding:0 12px 2px;
+  -webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 10px),transparent);scrollbar-width:none}
+.dscroll::-webkit-scrollbar{display:none}

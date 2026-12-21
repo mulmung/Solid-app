@@ -161,6 +161,14 @@ async function loadBase() {
     const home = myBranches().filter(b => inBranch(trainerBr, me.id, b.id)).map(b => b.name).join(", ");
     $("meSub").textContent = isCeo() ? "대표 · 전 지점" : `${POS[me.position] || "정직원"} · ${home || "지점 없음"}${mb.length ? " 지점 관리자" : ""}${isAdmin() ? " · 앱 관리자" : ""}`;
   }
+  if ($("meChips")) {
+    const mb = managerBr[me.id] && managerBr[me.id].size > 0 && !isCeo();
+    const home = myBranches().filter(b => inBranch(trainerBr, me.id, b.id)).map(b => b.name);
+    const chips = [[isCeo() ? "대표" : POS[me.position] || "정직원", "p"], ...(isCeo() ? [["전 지점", "b"]] : home.length ? home.map(h => [h, "b"]) : [["지점 없음", ""]])];
+    if (mb) chips.push(["지점 관리자", "g"]); if (isAdmin()) chips.push(["앱 관리자", ""]);
+    $("meChips").innerHTML = chips.map(([t, c]) => `<span class="mc ${c}">${esc(t)}</span>`).join("");
+    $("meLabel").innerHTML = `${esc(me.name)}<small>트레이너</small>`;
+  }
 }
 function myBranches() { return branches.filter(b => b.active && (isSuper() || inBranch(trainerBr, me.id, b.id))); }
 function drawBranchSel() {
