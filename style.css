@@ -704,3 +704,7 @@ main .wrap{min-width:0}
 #list .summary:empty,.summary:empty{display:none}
 .lrow .nm.tap,.lrow .nm{border:0;box-shadow:none;outline-offset:2px}
 #list > .llist:first-child{border-top:0}
+
+/* 아이폰·사파리: 굴절 없이 흐림만, 바탕은 더 하얗게 */
+.is-webkit .drawer{background:linear-gradient(160deg,rgb(255 255 255/.82),rgb(235 242 255/.74) 55%,rgb(255 255 255/.8));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%)}
+.is-webkit .dscrim{background:rgb(19 33 58/.22)}

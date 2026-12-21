@@ -2,6 +2,8 @@
  * 데이터: Supabase (보안은 데이터베이스 RLS 규칙이 담당)
  * 화면: 스케줄 / 출석부(선수별 장부) / 트레이너 관리(관리자)
  */
+/* 아이폰·맥 사파리: 메뉴 유리 굴절 효과를 못 그려 흐림까지 빠지므로 흐림만 쓰도록 표시 */
+(() => { const ua = navigator.userAgent; if (/iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || (/Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|Android/.test(ua))) document.documentElement.classList.add("is-webkit"); })();
 "use strict";
 
 const sb = window.supabase.createClient(window.SOLID_CONFIG.SUPABASE_URL, window.SOLID_CONFIG.SUPABASE_KEY);
