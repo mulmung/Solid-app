@@ -2128,14 +2128,15 @@ sb.auth.onAuthStateChange((evt, session) => {
 
 /* 스케줄 날짜 좌우로 밀기 (swipe) + 당겨서 새로고침 (pull to refresh) */
 {
-  const onSched = () => me && tab === "sched" && !salOpen && !mgrOpen && !workOpen && !tplOpen && !rankOpen && !openSheetEl;
-  const canPull = () => me && !openSheetEl && !mgrOpen && (tab === "sched" || tab === "roll");
+  const menuOpen = () => !$("gearMenu").hidden;
+  const onSched = () => me && tab === "sched" && !salOpen && !mgrOpen && !workOpen && !tplOpen && !rankOpen && !openSheetEl && !menuOpen();
+  const canPull = () => me && !openSheetEl && !mgrOpen && !menuOpen() && (tab === "sched" || tab === "roll");
   const ptr = document.createElement("div"); ptr.className = "ptr"; ptr.setAttribute("aria-hidden", "true"); ptr.innerHTML = `<span class="ptr-i"></span><span class="ptr-t"></span>`; document.body.appendChild(ptr);
   let sx = 0, sy = 0, st = 0, pulling = false, pd = 0, busyPull = false, skip = false;
   const setPtr = (h, txt, spin) => { ptr.style.height = h + "px"; ptr.querySelector(".ptr-t").textContent = txt; ptr.classList.toggle("spin", !!spin); ptr.classList.toggle("on", h > 0); };
   document.addEventListener("touchstart", e => {
     if (e.touches.length !== 1) return; const tg = e.target;
-    skip = !!tg.closest("input,select,textarea,.sheet,.demobar,.scroll,.lgtabs,.seg,.wdbar");
+    skip = !!tg.closest("input,select,textarea,.sheet,.demobar,.scroll,.lgtabs,.seg,.wdbar,.drawer,.dscrim,.fchips");
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); pulling = !skip && window.scrollY <= 0 && canPull() && !busyPull; pd = 0;
   }, { passive: true });
   document.addEventListener("touchmove", e => {
