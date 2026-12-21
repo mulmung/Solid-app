@@ -1811,6 +1811,17 @@ function countUp(el, key) {
   const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = won(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+/* 설정이 없을 때: 흐린 미리보기 + 가운데 버튼 */
+function ghostEmpty(kind, title, desc, btn, onClick) {
+  const el = document.createElement("div"); el.className = "ghostbox";
+  const ghost = kind === "pay"
+    ? `<div class="g-row"><div class="g-donut"></div><div class="g-lines"><i></i><i style="width:80%"></i><i style="width:60%"></i></div></div><div class="g-net"></div><div class="g-kp"><i></i><i></i><i></i></div>`
+    : `<div class="g-hero"><i style="width:40%"></i><i style="width:25%;height:22px"></i><i style="width:90%"></i></div><div class="g-tl"><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i></div>`;
+  el.innerHTML = `<div class="g-ghost" aria-hidden="true">${ghost}</div><div class="g-ov"><h3></h3><p></p>${btn ? `<button type="button" class="g-btn"></button>` : ""}</div>`;
+  el.querySelector("h3").textContent = title; el.querySelector("p").textContent = desc;
+  if (btn) { const b = el.querySelector(".g-btn"); b.textContent = btn; b.onclick = onClick; }
+  return el;
+}
 let donutState = null;
 const man = v => { const x = Math.round(v / 1000) / 10; return `${x}만`; };
 function renderSalOne(box, d, t, mStart) {
@@ -1820,7 +1831,7 @@ function renderSalOne(box, d, t, mStart) {
   const st = salSettingFor(d.settings, t.id, mStart);
   const c = salCalc(t, st, lessons, regs), can = canEditPay(t.id), hb = homeBranch(t), inst = t.position === "instructor";
   if (!st) {
-    box.innerHTML = `<div class="salbig"><span class="k">급여 설정이 없어요</span><span class="s">${can ? "아래 <b>급여 설정</b>에서 기본급·단가·공제를 입력해주세요." : "본인 또는 앱 관리자가 급여 설정을 입력해야 계산돼요."}</span></div>`;
+    box.appendChild(ghostEmpty("pay", "설정하면 이렇게 보여요", can ? "기본급·단가·공제를 넣어주세요" : "본인이나 앱 관리자가 입력하면 계산돼요", can ? "급여 설정하기" : null, () => openSalSet(t, null, mStart)));
   } else {
     // 도넛: 기본급 · 수업 수당 · 인센티브 (차례로 그려지기 · 가운데 숫자 올라가기 · 눌러서 강조 · 달 바꾸면 모양 바뀌기)
     const base = inst ? 0 : st.base, inc = c.lines.filter(l => /등록/.test(l[0])).reduce((x, l) => x + l[2], 0), lesson = c.gross - base - inc;
@@ -1879,9 +1890,9 @@ function renderSalOne(box, d, t, mStart) {
   if (notes.length) { const nb = document.createElement("div"); nb.className = "snote"; nb.textContent = notes.join(" · "); box.appendChild(nb); }
   if (can) {
     const bar = document.createElement("div"); bar.className = "sacts";
-    bar.innerHTML = `<button type="button" class="lvab" id="slSet">급여 설정</button><button type="button" class="lvab pr" id="slReg">+ 등록 추가</button>`;
+    bar.innerHTML = st ? `<button type="button" class="lvab" id="slSet">급여 설정</button><button type="button" class="lvab pr" id="slReg">+ 등록 추가</button>` : `<button type="button" class="lvab" id="slReg" style="grid-column:1/-1">+ 등록 추가</button>`;
     box.appendChild(bar);
-    $("slSet").onclick = () => openSalSet(t, st, mStart);
+    if ($("slSet")) $("slSet").onclick = () => openSalSet(t, st, mStart);
     $("slReg").onclick = () => openSalReg(t, null, st);
   }
   if (st) { const fm = st.from_month.slice(0, 7).split("-"); const h = document.createElement("div"); h.className = "hint"; h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정으로 계산했어요 · 개인·그룹 1명당 ${won(st.per_head || 0)} · 공제 ${c.dedLabel}`; if (inst) h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정 · 수업 1회당 ${won(st.per_lesson)} · 공제 ${c.dedLabel}`; box.appendChild(h); }
@@ -2092,9 +2103,9 @@ function renderLvOne(box, d, t) {
   $("lvPeriod").textContent = per ? `${per.from.replace(/-/g, ".")} ~ ${per.to.replace(/-/g, ".")}` : "연차 기간 없음";
   $("lvPsub").textContent = ""; // 기간 옆 설명은 넣지 않음 (화면 넓어짐 방지)
   $("lvNext").disabled = lvOff >= 0; $("lvPrev").disabled = !per || per.first;
+  $("hLv").querySelector(".lvper").hidden = !st; // 계약이 없으면 기간 줄 숨김
   if (!st) {
-    box.innerHTML = `<div class="salbig"><span class="k">계약 기록이 없어요</span><span class="s">${can ? "아래 <b>연차 설정</b>에서 계약 연도와 월을 넣으면 연차가 계산돼요." : "본인 또는 앱 관리자가 계약 연도와 월을 입력해야 계산돼요."}</span></div>`;
-    if (can) { const b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.textContent = "연차 설정"; b.onclick = () => openLvSet(t); box.appendChild(b); }
+    box.appendChild(ghostEmpty("leave", "계약을 넣으면 이렇게 보여요", can ? "계약 연도와 월을 넣으면 연차가 계산돼요" : "본인이나 앱 관리자가 입력하면 계산돼요", can ? "연차 설정하기" : null, () => openLvSet(t)));
     return;
   }
   const c = lvCalc(st, d.logs.filter(l => l.trainer_id === t.id), per);

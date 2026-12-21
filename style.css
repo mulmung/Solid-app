@@ -633,3 +633,17 @@ main .wrap{min-width:0}
 .sdonut.sel .dl button:not(.on){opacity:.45}
 .sdonut .c{pointer-events:none}
 .lvper{min-width:0;max-width:100%}.lvpill{min-width:0;max-width:calc(100% - 84px);overflow:hidden}.lvpill b{overflow:hidden;text-overflow:ellipsis}.lvpill small:empty{display:none}
+
+/* 설정 없음: 흐린 미리보기 */
+.ghostbox{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--surface);min-height:260px}
+.g-ghost{padding:16px;display:grid;gap:12px;filter:blur(2.5px) grayscale(1);opacity:.45}
+.g-row{display:flex;gap:14px;align-items:center}.g-donut{width:110px;height:110px;border-radius:50%;border:18px solid #c9d3e2;border-top-color:#9aa9c0;border-right-color:#b4c0d3;flex:none}
+.g-lines{flex:1;display:grid;gap:9px}.g-lines i,.g-tl i{display:block;height:10px;border-radius:5px;background:#d5dce8}
+.g-net{height:56px;border-radius:16px;background:#3b4558}
+.g-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.g-kp i{height:58px;border-radius:12px;background:#e4e9f1}
+.g-hero{height:150px;border-radius:20px;background:#7d8aa1;padding:18px;display:grid;gap:10px;align-content:start}.g-hero i{display:block;height:12px;border-radius:6px;background:rgb(255 255 255/.6)}
+.g-tl{display:grid;gap:14px;padding:6px 4px}
+.g-ov{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:6px;padding:16px;background:linear-gradient(rgb(255 255 255/.35),rgb(255 255 255/.88))}
+.g-ov h3{font-size:17px;font-weight:800;color:var(--fg)}.g-ov p{font-size:13px;color:var(--muted);max-width:28ch}
+.g-btn{margin-top:6px;height:46px;padding:0 22px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:800;font-size:14.5px;box-shadow:0 6px 16px rgb(31 95 214/.35)}
+.g-ov{align-content:center;grid-auto-rows:min-content}.g-ov h3,.g-ov p{margin:0}
