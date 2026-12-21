@@ -2083,9 +2083,9 @@ function lvCalc(st, logs, per) {
 function openLv(list) {
   if (layer() !== "lv" && layer() !== "lvd") history.pushState({ layer: "lv" }, "");
   salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null;
-  lvOpen = true; lvList = list; lvWho = list ? null : me.id; lvOff = 0; lvData = null; render(); window.scrollTo(0, 0);
+  lvOpen = true; lvList = list; lvWho = list ? null : me.id; lvOff = 0; lvData = null; lvFx = { key: "" }; render(); window.scrollTo(0, 0);
 }
-function openLvWho(tid) { history.pushState({ layer: "lvd" }, ""); lvWho = tid; lvOff = 0; render(); window.scrollTo(0, 0); }
+function openLvWho(tid) { history.pushState({ layer: "lvd" }, ""); lvWho = tid; lvOff = 0; lvFx = { key: "" }; render(); window.scrollTo(0, 0); }
 $("lvBtn").onclick = () => openLv(false);
 $("lvAllBtn").onclick = () => openLv(true);
 $("lvBack").onclick = () => history.back();
@@ -2148,12 +2148,29 @@ function renderLvOne(box, d, t) {
   const ended = per.to < todayIso();
   const uA = c.inP.filter(l => l.kind === "annual").reduce((x, l) => x + l.minutes, 0), uH = c.inP.filter(l => l.kind === "hour").reduce((x, l) => x + l.minutes, 0);
   const pc = m => c.total ? Math.max(0, Math.min(100, m / c.total * 100)) : 0;
-  // 파란 카드 (쌓인 막대)
-  const top = document.createElement("div"); top.className = "lvhero" + (ended ? " ended" : "");
-  top.innerHTML = `<span class="l">${ended ? "기간이 끝나 없어진 연차" : "남은 연차"}</span><b class="n">${lvDays(c.left)}<small>일</small></b>
-    <span class="h">${lvHM(Math.max(0, c.left))}${c.left < 0 ? " 초과" : ""} · 총 ${lvDays(c.total)}일 중${c.bonus ? ` (포상 +${lvDays(c.bonus)}일 포함)` : ""}</span>
-    <div class="sbar" role="img" aria-label="연차 ${lvDays(uA)}일, 시간차 ${lvDays(uH)}일 사용, ${lvDays(Math.max(0, c.left))}일 남음"><i style="width:${pc(uA)}%;background:#fff"></i><i style="width:${pc(uH)}%;background:#c9b8ff"></i></div>
-    <div class="leg"><span style="--c:#fff">연차 ${lvDays(uA)}일</span><span style="--c:#c9b8ff">시간차 ${lvDays(uH)}일</span><span style="--c:rgb(255 255 255/.35)">남음 ${lvDays(Math.max(0, c.left))}일</span></div>`;
+  // 파란 카드 (쌓인 막대) + 효과: 숫자 줄어들기, 막대 차례로 채우기, 범례 눌러 강조
+  const key = `${t.id}|${per.from}`, prev = lvFx.key === key ? lvFx : null, fresh = !prev;
+  if (fresh) lvFocus = null;
+  const wA = pc(uA), wH = pc(uH), leftV = Math.max(0, c.left);
+  const top = document.createElement("div"); top.className = "lvhero" + (ended ? " ended" : "") + (lvFocus ? " fx-" + lvFocus : "");
+  top.innerHTML = `<span class="l">${ended ? "기간이 끝나 없어진 연차" : "남은 연차"}</span><b class="n"><span class="nv">${lvDays(c.left)}</span><small>일</small></b>
+    <span class="h"><span class="hv">${lvHM(leftV)}</span>${c.left < 0 ? " 초과" : ""} · 총 ${lvDays(c.total)}일 중${c.bonus ? ` (포상 +${lvDays(c.bonus)}일 포함)` : ""}</span>
+    <div class="sbar" role="img" aria-label="연차 ${lvDays(uA)}일, 시간차 ${lvDays(uH)}일 사용, ${lvDays(leftV)}일 남음"><i class="sa" style="background:#fff"></i><i class="sh" style="background:#c9b8ff"></i><i class="sl"></i></div>
+    <div class="leg"><button type="button" data-f="annual" style="--c:#fff">연차 ${lvDays(uA)}일</button><button type="button" data-f="hour" style="--c:#c9b8ff">시간차 ${lvDays(uH)}일</button><button type="button" data-f="left" style="--c:rgb(255 255 255/.35)">남음 ${lvDays(leftV)}일</button></div>`;
+  top.querySelectorAll(".leg button").forEach(b => { b.setAttribute("aria-pressed", lvFocus === b.dataset.f); b.onclick = () => { lvFocus = lvFocus === b.dataset.f ? null : b.dataset.f; lvFx.quiet = true; renderLvOne(box, d, t); }; });
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sa = top.querySelector(".sa"), sh = top.querySelector(".sh");
+  const quiet = lvFx.quiet; lvFx.quiet = false;
+  const changed = prev && prev.left !== c.left;
+  if (reduce || quiet || (prev && !changed)) { sa.style.width = wA + "%"; sh.style.width = wH + "%"; }
+  else {
+    // 처음: 0에서 차례로 / 기록 바뀜: 이전 너비에서 새 너비로
+    sa.style.width = (fresh ? 0 : prev.wA) + "%"; sh.style.width = (fresh ? 0 : prev.wH) + "%";
+    requestAnimationFrame(() => requestAnimationFrame(() => { top.classList.add("go"); sa.style.width = wA + "%"; sh.style.width = wH + "%"; }));
+    lvCount(top, fresh ? c.total : prev.left, c.left);
+  }
+  const ids = new Set(c.inP.map(l => l.id)), newIds = prev && changed ? c.inP.filter(l => !prev.ids.has(l.id)).map(l => l.id) : [];
+  lvFx = { key, left: c.left, wA, wH, ids };
   box.appendChild(top);
   if (can && lvOff === 0) {
     const bar = document.createElement("div"); bar.className = "lvacts";
@@ -2162,13 +2179,16 @@ function renderLvOne(box, d, t) {
     $("lvUse").onclick = () => openLvUse(t, null, c, per); $("lvBonus").onclick = () => openLvBonus(t, null, per); $("lvSet").onclick = () => openLvSet(t);
   }
   // 타임라인
-  const tl = document.createElement("div"); tl.className = "lvtl";
-  tl.innerHTML = `<div class="lvsec">기록 ${c.inP.length}건</div>`;
-  if (!c.inP.length) tl.insertAdjacentHTML("beforeend", `<div class="hint" style="padding:8px 0">이 기간 기록이 없어요.</div>`);
-  const today = todayIso();
-  c.inP.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(l => {
+  const tl = document.createElement("div"); tl.className = "lvtl" + (fresh && !reduce ? " anim" : "");
+  const shown = lvFocus === "annual" || lvFocus === "hour" ? c.inP.filter(l => l.kind === lvFocus) : c.inP;
+  tl.innerHTML = `<div class="lvsec">${lvFocus === "annual" ? "연차 기록" : lvFocus === "hour" ? "시간차 기록" : "기록"} ${shown.length}건${lvFocus === "annual" || lvFocus === "hour" ? `<button type="button" class="lvall">전체 보기</button>` : ""}</div>`;
+  const allB = tl.querySelector(".lvall"); if (allB) allB.onclick = () => { lvFocus = null; lvFx.quiet = true; renderLvOne(box, d, t); };
+  if (!shown.length) tl.insertAdjacentHTML("beforeend", `<div class="hint" style="padding:8px 0">이 기간 기록이 없어요.</div>`);
+  const today = todayIso(); let n = 0;
+  shown.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(l => {
     const el = document.createElement(can ? "button" : "div"); if (can) el.type = "button";
-    el.className = "lvti " + l.kind + (l.date > today ? " fut" : "");
+    el.className = "lvti " + l.kind + (l.date > today ? " fut" : "") + (newIds.includes(l.id) ? " flash" : "");
+    if (tl.classList.contains("anim") && n < 14) el.style.setProperty("--d", `${120 + n * 45}ms`); n++;
     const title = l.kind === "bonus" ? `포상 연차 +${lvDays(l.minutes)}일` : l.kind === "annual" ? `연차 ${lvDays(l.minutes)}일` : `시간차 ${lvHM(l.minutes)}`;
     const dt = `${Number(l.date.slice(5, 7))}월 ${Number(l.date.slice(8))}일 (${dow(l.date)})${l.kind === "annual" && l.end_date !== l.date ? ` ~ ${Number(l.end_date.slice(5, 7))}월 ${Number(l.end_date.slice(8))}일` : ""}`;
     const sub = [dt, l.memo, l.kind === "hour" ? `${lvDays(l.minutes)}일` : "", l.date > today ? "예정" : "", l.created_by && l.created_by !== l.trainer_id ? `${(T(l.created_by) || {}).name || ""} 입력` : ""].filter(Boolean).join(" · ");
@@ -2177,6 +2197,17 @@ function renderLvOne(box, d, t) {
     tl.appendChild(el);
   });
   box.appendChild(tl);
+}
+/* 연차 화면 효과 상태 */
+let lvFx = { key: "" }, lvFocus = null;
+function lvCount(top, from, to) {
+  const nv = top.querySelector(".nv"), hv = top.querySelector(".hv"), t0 = performance.now(), dur = 900;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3), m = Math.round(from + (to - from) * e);
+    nv.textContent = lvDays(m); hv.textContent = lvHM(Math.max(0, m));
+    if (k < 1 && nv.isConnected) requestAnimationFrame(step);
+  };
+  nv.textContent = lvDays(from); hv.textContent = lvHM(Math.max(0, from)); requestAnimationFrame(step);
 }
 /* 연차·시간차 쓰기 */
 let luT = null, luRow = null, luK = "annual", luH = 1, luM = 0, luC = null;

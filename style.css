@@ -708,3 +708,21 @@ main .wrap{min-width:0}
 /* 아이폰·사파리: 굴절 없이 흐림만, 바탕은 더 하얗게 */
 .is-webkit .drawer{background:linear-gradient(160deg,rgb(255 255 255/.82),rgb(235 242 255/.74) 55%,rgb(255 255 255/.8));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%)}
 .is-webkit .dscrim{background:rgb(19 33 58/.22)}
+/* ---- 내 연차 효과: 숫자 줄어들기·막대 차례로·범례 강조·새 기록 반짝·목록 차례로 ---- */
+.lvhero .sbar i{transition:width .8s cubic-bezier(.2,.8,.3,1),opacity .2s}
+.lvhero.go .sbar .sh{transition-delay:.15s}
+.lvhero .sbar .sl{flex:1}
+.lvhero .nv{font-variant-numeric:tabular-nums}
+.lvhero .leg button{border:0;background:none;color:inherit;font:inherit;font-size:12px;padding:3px 6px;margin:-3px -6px;border-radius:8px;cursor:pointer;transition:opacity .2s,background .2s}
+.lvhero .leg button::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
+.lvhero .leg button[aria-pressed="true"]{background:rgb(255 255 255/.18);font-weight:700}
+.lvhero.fx-annual .sbar i:not(.sa),.lvhero.fx-hour .sbar i:not(.sh){opacity:.3}
+.lvhero.fx-left .sbar .sa,.lvhero.fx-left .sbar .sh{opacity:.3}.lvhero.fx-left .sbar .sl{background:rgb(255 255 255/.35)}
+.lvhero[class*="fx-"] .leg button:not([aria-pressed="true"]){opacity:.55}
+.lvsec .lvall{margin-left:8px;border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:700;padding:0;cursor:pointer}
+.lvtl.anim .lvti{animation:rowIn .35s ease-out both;animation-delay:var(--d,0ms)}
+.lvtl.anim .lvti::before{transform-origin:top;animation:lineIn .4s ease-out both;animation-delay:calc(var(--d,0ms) + 120ms)}
+@keyframes lineIn{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.lvti.flash{animation:lvFlash 1.8s ease-out}
+@keyframes lvFlash{0%,25%{background:var(--accent-soft);border-radius:12px}100%{background:transparent;border-radius:12px}}
+@media (prefers-reduced-motion:reduce){.lvhero .sbar i{transition:none}.lvtl.anim .lvti,.lvtl.anim .lvti::before,.lvti.flash{animation:none}}
