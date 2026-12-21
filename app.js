@@ -974,9 +974,14 @@ function drawUncBadge() {
   if (!b) { b = document.createElement("span"); b.className = "nbadge"; btn.appendChild(b); }
   b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n;
   btn.setAttribute("aria-label", n ? `출석부 · 미체크 ${n}건` : "출석부");
+  // 메뉴 버튼에도 점 표시
+  const mb = $("gearBtn"); let d = mb.querySelector(".ndot");
+  if (!d) { d = document.createElement("span"); d.className = "ndot"; mb.appendChild(d); }
+  d.hidden = !n; mb.setAttribute("aria-label", n ? `메뉴 · 출석 미체크 ${n}건` : "메뉴");
 }
 function render() {
   drawUncBadge();
+  $("scrTitle").textContent = salOpen ? (salList ? "트레이너 급여" : "내 급여") : mgrOpen ? "트레이너 관리" : tab === "sched" ? "스케줄" : "출석부";
   $("tabS").setAttribute("aria-pressed", tab === "sched"); $("tabR").setAttribute("aria-pressed", tab === "roll");
   $("hSal").hidden = !salOpen;
   $("salBtn").hidden = !me || me.position === "ceo"; $("salAllBtn").hidden = !(isSuper() || managedBranches().length);

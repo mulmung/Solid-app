@@ -391,3 +391,36 @@ html,body{overscroll-behavior-y:contain}
 .pbar i{display:block;height:100%;border-radius:4px;background:var(--ok)}
 .pbar.warn i{background:var(--warn)}.pbar.bad i{background:var(--danger)}
 @media (prefers-reduced-motion:reduce){.slide-l,.slide-r,.ptr.spin .ptr-i{animation:none}}
+
+/* ---------- 왼쪽 메뉴 (유리 느낌 drawer) + 지점 선택 오른쪽 ---------- */
+.hdr .scrtitle{flex:1;min-width:0;font-size:19px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr .branchsel{margin-left:auto;flex:none}
+.menub{background:transparent!important;color:var(--fg)!important}
+.menub:hover{background:#eef1f6!important}
+.ndot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--danger);border:2px solid var(--surface)}
+header:has(#gearMenu:not([hidden])){z-index:60}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(300px,84vw);z-index:61;display:flex;flex-direction:column;gap:8px;overflow-y:auto;
+  padding:calc(18px + env(safe-area-inset-top,0px)) 12px calc(14px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));
+  background:linear-gradient(165deg,rgb(255 255 255/.78),rgb(232 240 255/.6));-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+  border:1px solid rgb(255 255 255/.75);border-left:0;border-radius:0 26px 26px 0;box-shadow:inset -1px 0 0 rgb(255 255 255/.5),inset 0 1px 0 rgb(255 255 255/.9),0 24px 60px rgb(19 33 58/.28);
+  animation:drawerIn .28s cubic-bezier(.2,.9,.3,1)}
+@keyframes drawerIn{from{transform:translateX(-104%)}to{transform:none}}
+.dscrim{display:none;position:fixed;inset:0;z-index:60;background:rgb(19 33 58/.22);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fadeIn .2s ease-out}
+.gearwrap:has(#gearMenu:not([hidden])) + .dscrim{display:block}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.drawer .who{display:grid;gap:1px;padding:4px 10px 12px}
+.drawer .who .logo{display:block!important;font-size:11px;letter-spacing:.08em;color:var(--accent);font-weight:700;margin-bottom:6px}
+.drawer .who b{font-size:17px}
+.drawer .who span:last-child{font-size:12px;color:var(--muted)}
+.drawer .dnav,.drawer .dsec,.drawer .dfoot{display:grid;gap:2px;padding:6px;border-radius:18px;background:rgb(255 255 255/.45);border:1px solid rgb(255 255 255/.7)}
+.drawer .dfoot{margin-top:auto;background:none;border:0}
+.drawer button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;border:0;background:none;padding:10px 12px;border-radius:13px;font-size:15px;font-weight:600;color:var(--fg);text-align:left;cursor:pointer;position:relative}
+.drawer button:hover{background:rgb(255 255 255/.7)}
+.drawer button svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.drawer .dnav button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:0 6px 16px rgb(31 95 214/.3)}
+.drawer .dnav button[aria-pressed="true"] svg{color:var(--on-accent)}
+.drawer .nbadge{position:static;margin-left:auto;border:0}
+.drawer .ver{font-size:12px;color:var(--muted);font-weight:500;min-height:38px}
+.drawer .ver span{font-family:var(--mono)}
+.drawer .out,.drawer .out svg{color:var(--danger)}
+@media (prefers-reduced-motion:reduce){.drawer,.dscrim{animation:none}}
