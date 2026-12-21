@@ -903,7 +903,7 @@ function renderTrainerDetail(box, t) {
     toast(`${t.name} 트레이너를 삭제했어요`); history.back(); refresh();
   }));
 }
-$("mgrBtn").onclick = openMgr;
+$("mgrBtn").onclick = () => { salOpen = false; salWho = null; openMgr(); };
 $("mgBack").onclick = () => history.back();
 $("mgTabs").querySelectorAll("button").forEach(b => b.onclick = () => { mgrTab = b.dataset.k; renderMgr(); });
 
@@ -1014,10 +1014,15 @@ function drawUncBadge() {
   if (!d) { d = document.createElement("span"); d.className = "ndot"; mb.appendChild(d); }
   d.hidden = !n; mb.setAttribute("aria-label", n ? `메뉴 · 출석 미체크 ${n}건` : "메뉴");
 }
+/* 메뉴에서 지금 보는 화면 표시 */
+function markMenu() {
+  const cur = salOpen ? (salList ? "salAllBtn" : "salBtn") : mgrOpen ? "mgrBtn" : tab === "sched" ? "tabS" : "tabR";
+  document.querySelectorAll("#gearMenu .dsec button").forEach(b => b.setAttribute("aria-pressed", b.id === cur));
+}
 function render() {
-  drawUncBadge();
+  drawUncBadge(); markMenu();
   $("scrTitle").textContent = salOpen ? (salList ? "트레이너 급여" : "내 급여") : mgrOpen ? "트레이너 관리" : tab === "sched" ? "스케줄" : "출석부";
-  $("tabS").setAttribute("aria-pressed", tab === "sched"); $("tabR").setAttribute("aria-pressed", tab === "roll");
+  markMenu();
   $("hSal").hidden = !salOpen;
   $("salBtn").hidden = !me || me.position === "ceo"; $("salAllBtn").hidden = !(isSuper() || managedBranches().length);
   if (salOpen) { ["hMgr", "hRank", "hWork", "hTpl", "hSched", "hList", "hLedger"].forEach(id => $(id).hidden = true); $("fab").hidden = true; renderSal(); return; }
@@ -1577,8 +1582,8 @@ $("todayBtn").onclick = () => { cur = parse(todayIso()); render(); };
 document.querySelectorAll('input[type="date"], input[type="month"]').forEach(inp => inp.addEventListener("click", () => { try { inp.showPicker(); } catch (e) {} }));
 $("datePick").onchange = e => { if (e.target.value) { cur = parse(e.target.value); render(); } };
 $("vTrainer").onclick = () => setView("trainer"); $("vTime").onclick = () => setView("time"); $("vMine").onclick = () => setView("mine");
-$("tabS").onclick = () => { ledgerFrom = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
-$("tabR").onclick = () => { ledgerFrom = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
+$("tabS").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
+$("tabR").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
 $("backBtn").onclick = leaveLedger;
 $("aSearch").oninput = renderList;
 $("branchSel").onchange = e => { setBranch(Number(e.target.value)); if (ledgerId) leaveLedger(); render(); };
@@ -1681,6 +1686,7 @@ const canEditPay = tid => !!me && (me.id === tid || isAdmin());
 const salViewable = () => trainers.filter(t => t.position !== "ceo" && (t.id === me.id || isSuper() || [...(trainerBr[t.id] || [])].some(b => isManagerOf(b))));
 function openSal(list) {
   if (layer() !== "sal" && layer() !== "sald") history.pushState({ layer: "sal" }, "");
+  mgrOpen = false; mgrDetail = null;
   salOpen = true; salList = list; salWho = list ? null : me.id;
   const n = new Date(); salMonth = salMonth || new Date(n.getFullYear(), n.getMonth(), 1);
   render(); window.scrollTo(0, 0);
