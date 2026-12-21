@@ -218,7 +218,7 @@ async function loadLedger(aid) {
 let lastRefresh = 0;
 async function refresh() {
   lastRefresh = Date.now();
-  dayCache = {}; if (salData) salData.stale = true; if (typeof lvData !== "undefined" && lvData) lvData.stale = true;
+  dayCache = {}; weekDots = {}; if (salData) salData.stale = true; if (typeof lvData !== "undefined" && lvData) lvData.stale = true;
   try {
     await loadBase();
     if (tab === "roll" && ledgerId) await loadLedger(ledgerId);
@@ -279,29 +279,60 @@ function conflicts(list) {
   return bad;
 }
 function card(l, bad, showTrainer) {
-  const el = document.createElement("div"); el.className = `lesson ${l.type}`;
-  el.innerHTML = `<div class="time">${l.start}<small>~ ${endOf(l)}</small></div>
-  <div class="body"><div class="row1"><span class="chip ${l.type}">${LABEL[l.type]}</span>${showTrainer ? `<span class="meta">${esc(TN(l.trainer))}</span>` : ""}${canEdit(l) ? `<button class="edit">수정</button>` : ""}</div>
-  ${l.type === "team" ? `<div class="whoT">${esc(l.team)} · ${esc(l.grade)}</div><div class="meta">90분</div>` : `<div class="names"></div>`}
-  ${bad.has(l.id) ? `<div class="conflict">시간이 겹치는 수업이 있어요</div>` : ""}</div>`;
-  const eb = el.querySelector(".edit"); if (eb) eb.onclick = () => openLesson(l);
+  const el = document.createElement("div"); el.className = `lrow ${l.type}`;
+  const ended = l.date < todayIso() || (l.date === todayIso() && toMin(endOf(l)) <= nowMin());
+  const allDone = l.type === "team" || l.ids.every(id => !A(id) || l.att[id]);
+  if (ended && allDone) el.classList.add("past");
+  el.innerHTML = `<div class="ltm">${l.start}<small>~${endOf(l)}</small></div>
+  <div class="lbd">${l.type === "team" ? `<div class="lnames"><span class="lteam">${esc(l.team)} · ${esc(l.grade)}</span></div>` : `<div class="lnames"></div>`}
+  ${showTrainer ? `<div class="lwho">${esc(TN(l.trainer))}</div>` : ""}
+  ${bad.has(l.id) ? `<div class="conflict">시간이 겹치는 수업이 있어요</div>` : ""}</div>
+  <span class="chip ${l.type}">${LABEL[l.type]}</span>${canEdit(l) ? `<button type="button" class="ledit" aria-label="수업 수정">›</button>` : `<span class="ledit off" aria-hidden="true"></span>`}`;
+  const eb = el.querySelector("button.ledit"); if (eb) eb.onclick = () => openLesson(l);
   if (l.type !== "team") {
-    const box = el.querySelector(".names");
+    const box = el.querySelector(".lnames");
     l.ids.forEach(id => {
       const a = A(id); if (!a) return; const x = l.att[id];
       const tap = canEdit(l) && l.date <= todayIso();
       const s = document.createElement(tap ? "button" : "span");
       s.className = "nm " + (x ? x.s : "") + (tap ? " tap" : "");
       if (tap) { s.type = "button"; s.onclick = () => openAtt(a, l); s.setAttribute("aria-label", `${a.name} 출석 기록`); }
-      else s.onclick = null; s.textContent = a.name + (x && x.ct ? ` · ${AN(x.ct)} 회차` : x && x.s !== "present" && x.s !== "prev" ? ` · ${ST[x.s]}` : ""); box.appendChild(s);
+      s.innerHTML = `<i aria-hidden="true"></i>`; s.append(a.name + (x && x.ct ? ` · ${AN(x.ct)} 회차` : x && x.s !== "present" && x.s !== "prev" ? ` · ${ST[x.s]}` : "")); box.appendChild(s);
     });
   }
   return el;
 }
+const nowMin = () => { const n = new Date(Date.now() + 9 * 3600e3); return n.getUTCHours() * 60 + n.getUTCMinutes(); };
+const TCOL = ["#1f5fd6", "#0e7a4f", "#b54708", "#6a43d6", "#0e9384", "#c11574", "#475467"];
+/* 주간 날짜 띠: 수업 있는 날 점 표시 */
+let weekDots = {};
+function weekStart(d) { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; } // 월요일 시작
+async function loadWeekDots(ws) {
+  const k = `${curBranch}|${iso(ws)}`; if (weekDots[k]) return;
+  const we = new Date(ws); we.setDate(we.getDate() + 6);
+  weekDots[k] = new Set();
+  const { data } = await sb.from("lessons").select("date").eq("branch_id", curBranch).gte("date", iso(ws)).lte("date", iso(we));
+  weekDots[k] = new Set((data || []).map(r => r.date));
+  if (tab === "sched" && iso(weekStart(cur)) === iso(ws)) drawStrip();
+}
+function drawStrip() {
+  const ws = weekStart(cur), sel = iso(cur), today = todayIso(), dots = weekDots[`${curBranch}|${iso(ws)}`];
+  const box = $("wStrip"); box.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(ws); d.setDate(d.getDate() + i); const k = iso(d), wd = d.getDay();
+    const b = document.createElement("button"); b.type = "button";
+    b.className = "wday" + (wd === 0 ? " sun" : "") + (k === today ? " today" : "");
+    b.setAttribute("aria-pressed", k === sel); b.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[wd]}요일`);
+    b.innerHTML = `<span>${WD[wd]}</span><b>${d.getDate()}</b><i class="${dots && dots.has(k) ? "on" : ""}"></i>`;
+    b.onclick = () => { cur = d; render(); };
+    box.appendChild(b);
+  }
+  if (curBranch && !dots) loadWeekDots(ws);
+}
 async function renderSched() {
   const d = iso(cur);
-  $("dateMain").textContent = `${cur.getMonth() + 1}월 ${cur.getDate()}일 (${days[cur.getDay()]})`;
-  $("dateSub").textContent = d === todayIso() ? "오늘" : `${cur.getFullYear()}년`; $("datePick").value = d;
+  $("dateMain").textContent = `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`; $("datePick").value = d;
+  $("todayBtn").hidden = d === todayIso(); drawStrip();
   $("vTrainer").setAttribute("aria-pressed", view === "trainer"); $("vTime").setAttribute("aria-pressed", view === "time"); $("vMine").setAttribute("aria-pressed", view === "mine");
   const list = $("list");
   if (!curBranch) { $("summary").innerHTML = ""; list.innerHTML = `<div class="empty">배정된 지점이 없어요.<br>관리자에게 지점 배정을 요청하세요.</div>`; return; }
@@ -314,23 +345,26 @@ async function renderSched() {
   const all = dayCache[key].slice().sort((a, b) => toMin(a.start) - toMin(b.start) || a.trainer - b.trainer);
   const bad = conflicts(all);
   const day = view === "mine" ? all.filter(l => me && l.trainer === me.id) : all;
-  const cnt = t => day.filter(l => l.type === t).length;
   const cks = dayCheckins[key] || {};
-  $("summary").innerHTML = `<span>${view === "mine" ? "내 수업" : "총"} ${day.length}개${view === "mine" ? "" : " 수업"}</span>` + ["personal", "group", "team"].map(t => `<span class="chip ${t}">${LABEL[t]} ${cnt(t)}</span>`).join("");
+  const myN = me ? all.filter(l => l.trainer === me.id).length : 0;
+  $("vMine").innerHTML = `내 수업${myN ? ` <b class="segn">${myN}</b>` : ""}`;
+  $("summary").innerHTML = "";
   list.innerHTML = "";
   if (d === todayIso()) list.appendChild(checkinCard());
   const lb = loadBtn(d, all); if (lb) list.appendChild(lb);
   if (!day.length) { list.insertAdjacentHTML("beforeend", `<div class="empty">${view === "mine" ? (all.length ? `이 날은 내 수업이 없어요.<br>지점 전체 ${all.length}개 수업은 트레이너별이나 시간순에서 볼 수 있어요.` : "이 날은 내 수업이 없어요.") : "이 날은 등록된 수업이 없어요."}<br>아래 <b>+ 수업 추가</b>로 등록해보세요.</div>`); return; }
   if (view === "trainer") {
     const order = [...trainers].sort((x, y) => (me && x.id === me.id ? -1 : 0) - (me && y.id === me.id ? -1 : 0));
-    for (const t of order) {
-      const mine = day.filter(l => l.trainer === t.id); if (!mine.length) continue;
-      const s = document.createElement("section"); s.className = "section";
-      s.innerHTML = `<h2>${esc(t.name)} 트레이너${t.active ? "" : " (퇴사)"}<span class="count">${mine.length}개</span>${cks[t.id] ? `<span class="ckmark">${hm(cks[t.id].checked_at)} 출근</span>` : ""}</h2>`;
-      mine.forEach(l => s.appendChild(card(l, bad, false))); list.appendChild(s);
-    }
+    const w = document.createElement("div"); w.className = "llist";
+    order.forEach((t, i) => {
+      const mine = day.filter(l => l.trainer === t.id); if (!mine.length) return;
+      const h = document.createElement("div"); h.className = "lgh";
+      h.innerHTML = `<span class="lav" style="background:${TCOL[trainers.indexOf(t) % TCOL.length]}">${esc((t.name || "?")[0])}</span><b>${esc(t.name)}</b><span>${t.active ? esc(POS[t.position] || "") : "퇴사"}</span>${cks[t.id] ? `<span class="ckmark">${hm(cks[t.id].checked_at)} 출근</span>` : ""}<em>${mine.length}개</em>`;
+      w.appendChild(h); mine.forEach(l => w.appendChild(card(l, bad, false)));
+    });
+    list.appendChild(w);
   } else {
-    const s = document.createElement("section"); s.className = "section"; day.forEach(l => s.appendChild(card(l, bad, view !== "mine"))); list.appendChild(s);
+    const w = document.createElement("div"); w.className = "llist"; day.forEach(l => w.appendChild(card(l, bad, view !== "mine"))); list.appendChild(w);
   }
 }
 
@@ -968,7 +1002,7 @@ function loadBtn(d, all) {
   const left = mine.filter(t => !tplExists(t, all));
   const b = document.createElement("button"); b.type = "button"; b.className = "loadbtn";
   if (!left.length) { b.textContent = "고정 수업 모두 불러옴"; b.disabled = true; }
-  else { b.textContent = `${WD[wd]}요일 내 고정 수업 불러오기 (${left.length}개)`; b.onclick = () => openLoad(d, mine, all); }
+  else { b.innerHTML = `<span>＋ ${WD[wd]}요일 내 고정 수업 ${left.length}개</span><b>불러오기 ›</b>`; b.onclick = () => openLoad(d, mine, all); }
   return b;
 }
 let loadItems = [], loadDate = null;
@@ -1583,7 +1617,7 @@ $("aForm").onsubmit = e => { e.preventDefault(); busy($("aForm").querySelector("
 
 /* ---------- 이벤트 ---------- */
 function shift(n) { cur.setDate(cur.getDate() + n); render(); }
-$("prev").onclick = () => shift(-1); $("next").onclick = () => shift(1);
+$("prev").onclick = () => shift(-7); $("next").onclick = () => shift(7);
 $("todayBtn").onclick = () => { cur = parse(todayIso()); render(); };
 // 노트북 브라우저: 날짜·월 칸 어디를 눌러도 달력이 열리게
 document.querySelectorAll('input[type="date"], input[type="month"]').forEach(inp => inp.addEventListener("click", () => { try { inp.showPicker(); } catch (e) {} }));
@@ -2449,11 +2483,12 @@ sb.auth.onAuthStateChange((evt, session) => {
   const onSched = () => me && tab === "sched" && !salOpen && !mgrOpen && !workOpen && !tplOpen && !rankOpen && !openSheetEl && !menuOpen();
   const canPull = () => me && !openSheetEl && !mgrOpen && !menuOpen() && (tab === "sched" || tab === "roll");
   const ptr = document.createElement("div"); ptr.className = "ptr"; ptr.setAttribute("aria-hidden", "true"); ptr.innerHTML = `<span class="ptr-i"></span><span class="ptr-t"></span>`; document.body.appendChild(ptr);
-  let sx = 0, sy = 0, st = 0, pulling = false, pd = 0, busyPull = false, skip = false;
+  let sx = 0, sy = 0, st = 0, pulling = false, pd = 0, busyPull = false, skip = false, onStrip = false;
   const setPtr = (h, txt, spin) => { ptr.style.height = h + "px"; ptr.querySelector(".ptr-t").textContent = txt; ptr.classList.toggle("spin", !!spin); ptr.classList.toggle("on", h > 0); };
   document.addEventListener("touchstart", e => {
     if (e.touches.length !== 1) return; const tg = e.target;
     skip = !!tg.closest("input,select,textarea,.sheet,.demobar,.scroll,.lgtabs,.seg,.wdbar,.drawer,.dscrim,.fchips");
+    onStrip = !!tg.closest(".wstrip");
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); pulling = !skip && window.scrollY <= 0 && canPull() && !busyPull; pd = 0;
   }, { passive: true });
   document.addEventListener("touchmove", e => {
@@ -2470,7 +2505,7 @@ sb.auth.onAuthStateChange((evt, session) => {
     }
     pulling = false; if (pd) setPtr(0, "");
     if (!skip && onSched() && Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - st < 600) {
-      const n = dx < 0 ? 1 : -1; const l = $("list");
+      const n = (dx < 0 ? 1 : -1) * (onStrip ? 7 : 1); const l = $("list");
       shift(n); l.classList.remove("slide-l", "slide-r"); void l.offsetWidth; l.classList.add(n > 0 ? "slide-l" : "slide-r");
     }
   }, { passive: true });
