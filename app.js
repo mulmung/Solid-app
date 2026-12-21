@@ -2090,7 +2090,7 @@ function renderLvOne(box, d, t) {
   const cs = d.settings.filter(s => s.trainer_id === t.id), st = cs.length ? cs : null, can = canEditLv(t.id);
   const per = st && lvPeriod(cs, lvOff);
   $("lvPeriod").textContent = per ? `${per.from.replace(/-/g, ".")} ~ ${per.to.replace(/-/g, ".")}` : "연차 기간 없음";
-  $("lvPsub").textContent = per ? [lvOff === 0 ? "지금 연차 기간" : "이전 기간", per.cut ? "재계약으로 종료" : ""].filter(Boolean).join(" · ") : "";
+  $("lvPsub").textContent = ""; // 기간 옆 설명은 넣지 않음 (화면 넓어짐 방지)
   $("lvNext").disabled = lvOff >= 0; $("lvPrev").disabled = !per || per.first;
   if (!st) {
     box.innerHTML = `<div class="salbig"><span class="k">계약 기록이 없어요</span><span class="s">${can ? "아래 <b>연차 설정</b>에서 계약 연도와 월을 넣으면 연차가 계산돼요." : "본인 또는 앱 관리자가 계약 연도와 월을 입력해야 계산돼요."}</span></div>`;

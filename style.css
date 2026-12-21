@@ -632,3 +632,4 @@ main .wrap{min-width:0}
 .sdonut .dl button.on{background:var(--bg)}
 .sdonut.sel .dl button:not(.on){opacity:.45}
 .sdonut .c{pointer-events:none}
+.lvper{min-width:0;max-width:100%}.lvpill{min-width:0;max-width:calc(100% - 84px);overflow:hidden}.lvpill b{overflow:hidden;text-overflow:ellipsis}.lvpill small:empty{display:none}
