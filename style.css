@@ -543,3 +543,92 @@ main .wrap{min-width:0}
 .dscroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;margin:6px -12px 0;padding:0 12px 2px;
   -webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 10px),transparent);scrollbar-width:none}
 .dscroll::-webkit-scrollbar{display:none}
+
+/* ---------- 연차 ---------- */
+.lvtime{display:flex;align-items:center;gap:10px}
+.lvtime b{font-family:var(--mono);font-size:24px;min-width:32px;text-align:center}
+.lvst{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:22px;font-weight:600;color:var(--accent)}
+.lvst:disabled{color:#c3ccda}
+.lvmins{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}
+.lvmins button{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:700;color:var(--muted)}
+.lvmins button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#luKinds button{height:40px}
+.lvtag{display:inline-block;font-size:12px;font-weight:800;color:#6a43d6;background:#f1ecff;border-radius:8px;padding:2px 8px}
+
+.lsList{display:grid;gap:6px}
+.lsRow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.lsRow b{font-size:15px}.lsRow span{flex:1;font-size:13px;color:var(--muted)}
+.lsAdd{display:grid;grid-template-columns:1fr 1fr 96px;gap:8px}
+.lsAdd select{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;padding:0 10px}
+.lsBase{display:flex;align-items:center;gap:4px}.lsBase input{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;padding:0 8px;text-align:right}
+
+/* ---------- 내 연차 v2 (파란 카드 + 타임라인) ---------- */
+.lvper{display:flex;align-items:center;justify-content:center;gap:6px}
+.lvar{width:36px;height:36px;border-radius:50%;border:0;background:none;color:var(--muted);font-size:20px}
+.lvar:disabled{color:#c9d1dd}
+.lvpill{display:flex;align-items:baseline;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;min-width:0}
+.lvpill b{font-size:14px;font-weight:700;white-space:nowrap}.lvpill small{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+.lvhero{position:relative;overflow:hidden;border-radius:22px;padding:18px;color:#fff;background:linear-gradient(140deg,#1f5fd6,#3b7bf0);display:grid;gap:2px;box-shadow:0 10px 24px rgb(31 95 214/.25)}
+.lvhero::after{content:"";position:absolute;right:-50px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgb(255 255 255/.12);pointer-events:none}
+.lvhero.ended{background:linear-gradient(140deg,#5d6b84,#7d8aa1);box-shadow:none}
+.lvhero .l{font-size:13px;font-weight:600;opacity:.9}
+.lvhero .n{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.lvhero .n small{font-size:20px;margin-left:3px}
+.lvhero .h{font-size:13px;opacity:.9}
+.lvhero .sbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:12px;background:rgb(255 255 255/.25)}
+.lvhero .sbar i{display:block;height:100%}
+.lvhero .leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px}
+.lvhero .leg span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--c)}
+.lvacts{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+.lvab{height:48px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-weight:800;font-size:14px;color:var(--fg)}
+.lvab.pr{background:var(--fg);border-color:var(--fg);color:#fff}
+.lvtl{display:grid}
+.lvsec{font-size:13px;font-weight:800;color:var(--muted);padding:6px 0 4px}
+.lvti{display:flex;gap:12px;align-items:flex-start;position:relative;width:100%;padding:10px 0;border:0;background:none;text-align:left;color:var(--fg);cursor:pointer}
+.lvti:not(:last-child)::before{content:"";position:absolute;left:5.5px;top:26px;bottom:-10px;width:1px;background:var(--line)}
+.lvti .dot{width:12px;height:12px;border-radius:50%;margin-top:5px;flex:none;background:var(--accent);box-shadow:0 0 0 4px var(--surface)}
+.lvti.hour .dot{background:#6a43d6}.lvti.bonus .dot{background:var(--ok)}
+.lvti .tx{flex:1;min-width:0;display:grid}.lvti .tx b{font-size:15px;font-weight:700}.lvti .tx span{font-size:12.5px;color:var(--muted)}
+.lvti.bonus .tx b,.lvti.bonus .v{color:var(--ok)}
+.lvti .v{font-weight:800;font-size:14px;font-family:var(--mono)}
+.lvti.fut{opacity:.55}
+.lvti:active{background:var(--bg);border-radius:12px}
+
+/* ---------- 내 급여 v2 (도넛 + 핵심 숫자) ---------- */
+.pickpill{position:relative;cursor:pointer}
+.pickpill input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.sdonut{display:flex;gap:16px;align-items:center}
+.sdonut .dc{position:relative;flex:none}.sdonut svg{width:150px;height:150px;transform:rotate(-90deg);display:block}
+.sdonut .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.sdonut .c span{font-size:12px;color:var(--muted)}.sdonut .c b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.sdonut .dl{display:grid;gap:9px;flex:1;min-width:0}
+.sdonut .dl div{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.sdonut .dl span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
+.sdonut .dl b{font-weight:800;font-variant-numeric:tabular-nums}
+.sdonut .dl .neg{color:var(--danger)}
+.snet{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:18px;padding:16px;background:var(--fg);color:#fff}
+.snet span{font-size:13px;opacity:.8}.snet b{font-size:25px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.skpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.skpis>div{background:var(--bg);border-radius:14px;padding:10px 12px;display:grid;gap:1px}
+.skpis span{font-size:12px;color:var(--muted);font-weight:600}.skpis b{font-size:18px;font-weight:800}
+.skpis small{font-size:11.5px;font-weight:700}.skpis .up{color:var(--ok)}.skpis .down{color:var(--danger)}.skpis .same{color:var(--muted)}
+.snote{padding:10px 12px;border-radius:12px;background:#fff7e6;color:#93500a;font-size:13px;font-weight:600}
+.sacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ssec{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800;color:var(--muted);padding-top:4px}
+.slist{display:grid}
+.sli{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--fg)}
+.sli .d{width:34px;text-align:center;flex:none;display:grid}.sli .d b{font-size:17px;font-weight:800}.sli .d span{font-size:11px;color:var(--muted)}
+.sli .tx{flex:1;min-width:0;display:grid}.sli .tx b{font-size:14.5px;font-weight:700}.sli .tx span{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sli .tag{font-size:12px;font-weight:800;border-radius:8px;padding:4px 9px;background:var(--accent-soft);color:var(--accent);flex:none}
+.sli .tag.g{background:var(--ok-bg);color:var(--ok)}.sli .tag.off{background:var(--bg);color:var(--muted)}
+.sli.muted{opacity:.6}
+.sfut{font-size:12.5px;font-weight:800;color:var(--muted);padding:14px 0 4px;border-bottom:1px solid var(--line)}
+
+/* 도넛 움직임 */
+.sdonut .arc{cursor:pointer;transition:stroke-width .2s,opacity .2s}
+.sdonut.sel .arc{opacity:.28}.sdonut.sel .arc.on{opacity:1;stroke-width:26}
+.sdonut .dl button{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;border:0;background:none;padding:4px 6px;margin:-4px -6px;border-radius:8px;color:var(--fg);text-align:left;cursor:pointer}
+.sdonut .dl button span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
+.sdonut .dl button b{font-weight:800;font-variant-numeric:tabular-nums}
+.sdonut .dl button.on{background:var(--bg)}
+.sdonut.sel .dl button:not(.on){opacity:.45}
+.sdonut .c{pointer-events:none}

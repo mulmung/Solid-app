@@ -62,10 +62,12 @@
           <div class="dsec"><div class="dlab">관리</div>
             <button type="button" id="mgrBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.5 14.6c2.6-.3 4.6 1.4 5 4.4"/></svg></span><span class="dt"><b>트레이너 관리</b><small>지점 · 트레이너 등록</small></span></button>
             <button type="button" id="salAllBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/></svg></span><span class="dt"><b>트레이너 급여</b><small>지점별 예상 급여</small></span></button>
+            <button type="button" id="lvAllBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h8M8 18h5"/></svg></span><span class="dt"><b>트레이너 연차</b><small>지점별 남은 연차</small></span></button>
             <button type="button" id="expBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><span class="dt"><b>데이터 내보내기</b><small>기간 · 지점 골라 엑셀로</small></span></button>
           </div>
           <div class="dsec"><div class="dlab">내 정보</div>
             <button type="button" id="salBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg></span><span class="dt"><b>내 급여</b><small>이번 달 예상 · 급여 설정</small></span></button>
+            <button type="button" id="lvBtn" hidden><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9.5 15.5l2 2 3.5-4"/></svg></span><span class="dt"><b>내 연차</b><small>남은 연차 · 연차·시간차 쓰기</small></span></button>
             <button type="button" id="pwBtn"><span class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="dt"><b>비밀번호 변경</b><small>내 계정 비밀번호</small></span></button>
           </div>
           <div class="dfoot">
@@ -97,7 +99,11 @@
     </div>
     <div id="hSal" hidden style="display:grid;gap:10px">
       <div class="back"><button id="slBack" class="ib backib" aria-label="돌아가기" title="돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="who"><b id="slTitle">내 급여</b><span id="slSub2"></span></div></div>
-      <div class="datebar"><button class="navb" id="slPrev" aria-label="이전 달">‹</button><div class="datelabel"><strong id="slMonth"></strong><small id="slSub"></small><input type="month" id="slPick" aria-label="월 선택"></div><button class="navb" id="slNext" aria-label="다음 달">›</button></div>
+      <div class="lvper"><button type="button" class="lvar" id="slPrev" aria-label="이전 달">‹</button><label class="lvpill pickpill"><b id="slMonth"></b><small id="slSub"></small><input type="month" id="slPick" aria-label="월 선택"></label><button type="button" class="lvar" id="slNext" aria-label="다음 달">›</button></div>
+    </div>
+    <div id="hLv" hidden style="display:grid;gap:10px">
+      <div class="back"><button id="lvBack" class="ib backib" aria-label="돌아가기" title="돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="who"><b id="lvTitle">내 연차</b><span id="lvSub2"></span></div></div>
+      <div class="lvper"><button type="button" class="lvar" id="lvPrev" aria-label="이전 연차 기간">‹</button><span class="lvpill"><b id="lvPeriod"></b><small id="lvPsub"></small></span><button type="button" class="lvar" id="lvNext" aria-label="다음 연차 기간">›</button></div>
     </div>
     <div id="hTpl" hidden style="display:grid;gap:10px">
       <div class="back"><button id="tpBack" class="ib backib" aria-label="스케줄로 돌아가기" title="스케줄로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="who"><b id="tpTitle">고정표</b></div></div>
@@ -375,6 +381,46 @@
     <p class="err" id="srErr" role="alert"></p>
     <div class="actions"><button type="button" class="del" id="srDel" hidden>삭제</button><button type="button" data-close>취소</button><button type="submit" class="primary">저장</button></div>
   </form>
+</div>
+
+<!-- 연차·시간차 쓰기 -->
+<div class="sheet" id="lvUseSheet" hidden role="dialog" aria-modal="true" aria-labelledby="luTitle">
+  <form id="luForm" novalidate>
+    <div><h3 id="luTitle">연차 쓰기</h3><div class="meta" id="luSub"></div></div>
+    <div class="seg" role="group" aria-label="종류" id="luKinds" style="display:grid;grid-template-columns:1fr 1fr"><button type="button" data-k="annual" aria-pressed="true">연차</button><button type="button" data-k="hour" aria-pressed="false">시간차</button></div>
+    <div class="two"><div class="field"><label for="luDate" id="luDateLbl">시작일</label><input id="luDate" type="date"></div><div class="field" id="luEndBox"><label for="luEnd">끝일</label><input id="luEnd" type="date"></div></div>
+    <div class="field" id="luHourBox" hidden><span class="lbl">쓸 시간</span>
+      <div class="lvtime"><button type="button" class="lvst" id="luHm" aria-label="1시간 줄이기">−</button><b id="luH">1</b><span>시간</span><button type="button" class="lvst" id="luHp" aria-label="1시간 늘리기">+</button></div>
+      <div class="lvmins" id="luMins" role="group" aria-label="분"><button type="button" data-m="0">0분</button><button type="button" data-m="10">10분</button><button type="button" data-m="20">20분</button><button type="button" data-m="30">30분</button><button type="button" data-m="40">40분</button><button type="button" data-m="50">50분</button></div></div>
+    <div class="roundinfo" id="luHint"></div>
+    <div class="field"><label for="luMemo">메모</label><input id="luMemo" placeholder="예: 병원"></div>
+    <p class="err" id="luErr" role="alert"></p>
+    <div class="actions"><button type="button" class="del" id="luDel" hidden>삭제</button><button type="button" data-close>취소</button><button type="submit" class="primary">저장</button></div>
+  </form>
+</div>
+<!-- 포상 연차 -->
+<div class="sheet" id="lvBonusSheet" hidden role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+  <form id="lbForm" novalidate>
+    <div><h3 id="lbTitle">포상 연차 추가</h3><div class="meta">대표님께 받은 포상 연차를 기록해요.</div></div>
+    <div class="two"><div class="field"><label for="lbDays">일수</label><input id="lbDays" type="number" min="0.5" step="0.5" inputmode="decimal" value="1"></div><div class="field"><label for="lbDate">받은 날짜</label><input id="lbDate" type="date"></div></div>
+    <div class="field"><label for="lbMemo">사유</label><input id="lbMemo" placeholder="예: 대회 지원"></div>
+    <p class="err" id="lbErr" role="alert"></p>
+    <div class="actions"><button type="button" class="del" id="lbDel" hidden>삭제</button><button type="button" data-close>취소</button><button type="submit" class="primary">저장</button></div>
+  </form>
+</div>
+<!-- 연차 설정 (계약 기록) -->
+<div class="sheet" id="lvSetSheet" hidden role="dialog" aria-modal="true" aria-labelledby="lsTitle">
+  <div class="in">
+    <div><h3 id="lsTitle">연차 설정</h3><div class="meta" id="lsSub"></div></div>
+    <div class="field"><span class="lbl">계약 기록</span><div class="lsList" id="lsList"></div></div>
+    <div class="field"><span class="lbl">계약 추가 (재계약 포함)</span>
+      <div class="lsAdd"><select id="lsY" aria-label="계약 연도"><option value="2018">2018년</option><option value="2019">2019년</option><option value="2020">2020년</option><option value="2021">2021년</option><option value="2022">2022년</option><option value="2023">2023년</option><option value="2024">2024년</option><option value="2025">2025년</option><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option></select><select id="lsM" aria-label="계약 월"><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select><label class="lsBase"><input id="lsBase" type="number" min="0" step="1" inputmode="numeric" value="12" aria-label="1년 기본 연차"><span>일</span></label></div>
+      <div class="roundinfo" id="lsPrev"></div>
+      <button type="button" class="secondary" id="lsAddBtn">+ 이 계약 추가</button></div>
+    <span class="hint">계약 월 1일부터 1년씩 연차 기간이 생겨요. 1년이 차기 전에 새 계약이 시작되면 이전 기간은 그대로 끝나고(남은 연차 없어짐), 새 계약부터 다시 생겨요.</span>
+    <p class="err" id="lsErr" role="alert"></p>
+    <div class="actions"><button type="button" class="primary" data-close>완료</button></div>
+  </div>
 </div>
 
 <div class="sheet" id="verSheet" hidden role="dialog" aria-modal="true" aria-labelledby="verTitle">

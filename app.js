@@ -218,7 +218,7 @@ async function loadLedger(aid) {
 let lastRefresh = 0;
 async function refresh() {
   lastRefresh = Date.now();
-  dayCache = {}; if (salData) salData.stale = true;
+  dayCache = {}; if (salData) salData.stale = true; if (typeof lvData !== "undefined" && lvData) lvData.stale = true;
   try {
     await loadBase();
     if (tab === "roll" && ledgerId) await loadLedger(ledgerId);
@@ -390,7 +390,7 @@ async function renderWork() {
       const atHere = p.checkin_branch === b.id, elsewhere = p.checkin_id && !atHere;
       const can = p.checkin_id ? isManagerOf(p.checkin_branch) : isManagerOf(b.id);
       const row = document.createElement(can ? "button" : "div"); row.className = "lr" + (atHere ? "" : " muted"); if (can) row.type = "button";
-      const label = atHere ? `${hm(p.checked_at)} 출근` : elsewhere ? `${esc(p.checkin_branch_name)} 출근 · ${hm(p.checked_at)}` : "출근 기록 없음";
+      const label = atHere ? `${hm(p.checked_at)} 출근` : elsewhere ? `${esc(p.checkin_branch_name)} 출근 · ${hm(p.checked_at)}` : p.on_leave ? `<span class="lvtag">연차</span>` : "출근 기록 없음";
       row.innerHTML = `<span class="d" style="font-family:var(--sans)">${esc(p.name)}</span><span class="c"><b>${label}</b>${p.edited ? `<span>관리자 수정</span>` : ""}</span><span class="rn"></span>`;
       if (can) row.onclick = () => openCk({ id: p.id, name: p.name }, d, p.checkin_id ? { id: p.checkin_id, checked_at: p.checked_at } : null, p.checkin_id ? p.checkin_branch : b.id);
       lg.appendChild(row);
@@ -903,7 +903,7 @@ function renderTrainerDetail(box, t) {
     toast(`${t.name} 트레이너를 삭제했어요`); history.back(); refresh();
   }));
 }
-$("mgrBtn").onclick = () => { salOpen = false; salWho = null; openMgr(); };
+$("mgrBtn").onclick = () => { salOpen = false; salWho = null; lvOpen = false; lvWho = null; openMgr(); };
 $("mgBack").onclick = () => history.back();
 $("mgTabs").querySelectorAll("button").forEach(b => b.onclick = () => { mgrTab = b.dataset.k; renderMgr(); });
 
@@ -1016,16 +1016,18 @@ function drawUncBadge() {
 }
 /* 메뉴에서 지금 보는 화면 표시 */
 function markMenu() {
-  const cur = salOpen ? (salList ? "salAllBtn" : "salBtn") : mgrOpen ? "mgrBtn" : tab === "sched" ? "tabS" : "tabR";
+  const cur = lvOpen ? (lvList ? "lvAllBtn" : "lvBtn") : salOpen ? (salList ? "salAllBtn" : "salBtn") : mgrOpen ? "mgrBtn" : tab === "sched" ? "tabS" : "tabR";
   document.querySelectorAll("#gearMenu .dsec button").forEach(b => b.setAttribute("aria-pressed", b.id === cur));
 }
 function render() {
   drawUncBadge(); markMenu();
-  $("scrTitle").textContent = salOpen ? (salList ? "트레이너 급여" : "내 급여") : mgrOpen ? "트레이너 관리" : tab === "sched" ? "스케줄" : "출석부";
+  $("scrTitle").textContent = lvOpen ? (lvList ? "트레이너 연차" : "내 연차") : salOpen ? (salList ? "트레이너 급여" : "내 급여") : mgrOpen ? "트레이너 관리" : tab === "sched" ? "스케줄" : "출석부";
   markMenu();
-  $("hSal").hidden = !salOpen;
+  $("hSal").hidden = !salOpen; $("hLv").hidden = !lvOpen;
+  $("lvBtn").hidden = !me || me.position === "ceo"; $("lvAllBtn").hidden = !(isSuper() || managedBranches().length);
+  if (lvOpen) { ["hSal", "hMgr", "hRank", "hWork", "hTpl", "hSched", "hList", "hLedger"].forEach(id => $(id).hidden = true); $("fab").hidden = true; renderLv(); return; }
   $("salBtn").hidden = !me || me.position === "ceo"; $("salAllBtn").hidden = !(isSuper() || managedBranches().length);
-  if (salOpen) { ["hMgr", "hRank", "hWork", "hTpl", "hSched", "hList", "hLedger"].forEach(id => $(id).hidden = true); $("fab").hidden = true; renderSal(); return; }
+  if (salOpen) { ["hLv", "hMgr", "hRank", "hWork", "hTpl", "hSched", "hList", "hLedger"].forEach(id => $(id).hidden = true); $("fab").hidden = true; renderSal(); return; }
   $("hMgr").hidden = !mgrOpen;
   if (mgrOpen) { ["hRank", "hWork", "hTpl", "hSched", "hList", "hLedger"].forEach(id => $(id).hidden = true); $("fab").hidden = true; renderMgr(); return; }
   $("hRank").hidden = !rankOpen;
@@ -1063,6 +1065,11 @@ function leaveLedger() { if (layer() === "ledger") history.back(); else { ledger
 window.addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; return; }
   if (openSheetEl) { hideSheet(); return; }
+  if (lvOpen) {
+    if (layer() === "lvd") return;
+    if (layer() === "lv") { if (lvList && lvWho) { lvWho = null; render(); } return; }
+    lvOpen = false; lvWho = null; lvData = null; render(); return;
+  }
   if (salOpen) {
     if (layer() === "sald") return;
     if (layer() === "sal") { if (salList && salWho) { salWho = null; render(); } return; }
@@ -1582,8 +1589,8 @@ $("todayBtn").onclick = () => { cur = parse(todayIso()); render(); };
 document.querySelectorAll('input[type="date"], input[type="month"]').forEach(inp => inp.addEventListener("click", () => { try { inp.showPicker(); } catch (e) {} }));
 $("datePick").onchange = e => { if (e.target.value) { cur = parse(e.target.value); render(); } };
 $("vTrainer").onclick = () => setView("trainer"); $("vTime").onclick = () => setView("time"); $("vMine").onclick = () => setView("mine");
-$("tabS").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
-$("tabR").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
+$("tabS").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; lvOpen = false; lvWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "sched"; render(); };
+$("tabR").onclick = () => { ledgerFrom = null; salOpen = false; salWho = null; lvOpen = false; lvWho = null; mgrOpen = false; mgrDetail = null; rankOpen = false; rankDiv = null; if (tplOpen) leaveTpl(); if (workOpen) leaveWork(); if (ledgerId) leaveLedger(); tab = "roll"; render(); };
 $("backBtn").onclick = leaveLedger;
 $("aSearch").oninput = renderList;
 $("branchSel").onchange = e => { setBranch(Number(e.target.value)); if (ledgerId) leaveLedger(); render(); };
@@ -1686,13 +1693,14 @@ const canEditPay = tid => !!me && (me.id === tid || isAdmin());
 const salViewable = () => trainers.filter(t => t.position !== "ceo" && (t.id === me.id || isSuper() || [...(trainerBr[t.id] || [])].some(b => isManagerOf(b))));
 function openSal(list) {
   if (layer() !== "sal" && layer() !== "sald") history.pushState({ layer: "sal" }, "");
-  mgrOpen = false; mgrDetail = null;
+  lvOpen = false; lvWho = null;
+  mgrOpen = false; mgrDetail = null; donutState = null;
   salOpen = true; salList = list; salWho = list ? null : me.id;
   const n = new Date(); salMonth = salMonth || new Date(n.getFullYear(), n.getMonth(), 1);
   render(); window.scrollTo(0, 0);
 }
 function openSalWho(tid) { history.pushState({ layer: "sald" }, ""); salWho = tid; render(); window.scrollTo(0, 0); }
-function salShift(n) { salMonth = new Date(salMonth.getFullYear(), salMonth.getMonth() + n, 1); salData = null; render(); }
+function salShift(n) { salMonth = new Date(salMonth.getFullYear(), salMonth.getMonth() + n, 1); salData = null; salShowAll = false; render(); }
 $("salBtn").onclick = () => openSal(false);
 $("salAllBtn").onclick = () => openSal(true);
 $("slBack").onclick = () => history.back();
@@ -1739,7 +1747,14 @@ async function salLoad() {
   ]);
   const err = ls.error || st.error || rg.error; if (err) throw err;
   if (tok !== salTok) return null;
-  salData = { key, lessons: ls.data || [], settings: st.data || [], regs: rg.data || [] };
+  let prev = null;
+  if (who) { // 지난달 비교용
+    const pm = new Date(salMonth.getFullYear(), salMonth.getMonth() - 1, 1), pf = iso(pm), pt = monthEnd(pm);
+    const [pl, pr] = await Promise.all([sb.rpc("pay_lessons", { p_from: pf, p_to: pt, p_trainer: who }), sb.from("pay_regs").select("*").gte("date", pf).lte("date", pt).eq("trainer_id", who)]);
+    if (!pl.error && !pr.error) prev = { lessons: pl.data || [], regs: pr.data || [], mStart: pf };
+  }
+  if (tok !== salTok) return null;
+  salData = { key, lessons: ls.data || [], settings: st.data || [], regs: rg.data || [], prev };
   return salData;
 }
 async function renderSal() {
@@ -1751,6 +1766,7 @@ async function renderSal() {
   const t = salWho ? T(salWho) : null;
   $("slTitle").textContent = showList ? "트레이너 급여" : t && t.id === me.id ? "내 급여" : `${t ? t.name : ""} 트레이너 급여`;
   $("slSub2").textContent = t && !showList ? [POS[t.position], homeBranch(t) ? BN(homeBranch(t)) : ""].filter(Boolean).join(" · ") : "";
+  $("hSal").querySelector(".back").hidden = !t || (!salList && t.id === me.id); // 메뉴에서 연 내 급여는 위쪽 제목만
   if (!salData || salData.key !== `${iso(salMonth)}|${salList ? "all" : salWho}`) box.innerHTML = `${SKEL()}`;
   let d; try { d = await salLoad(); } catch (e) { box.innerHTML = `<div class="empty">${esc(friendly(e))}</div>`; return; }
   if (!d || !salOpen) return;
@@ -1795,71 +1811,111 @@ function countUp(el, key) {
   const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = won(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+let donutState = null;
+const man = v => { const x = Math.round(v / 1000) / 10; return `${x}만`; };
 function renderSalOne(box, d, t, mStart) {
   box.innerHTML = "";
   if (!t) { box.innerHTML = `<div class="empty">트레이너를 찾을 수 없어요.</div>`; return; }
   const lessons = d.lessons.filter(l => l.trainer_id === t.id), regs = d.regs.filter(r => r.trainer_id === t.id);
   const st = salSettingFor(d.settings, t.id, mStart);
-  const c = salCalc(t, st, lessons, regs), can = canEditPay(t.id), hb = homeBranch(t);
-  const top = document.createElement("div"); top.className = "salbig";
-  if (st) {
-    top.innerHTML = `<span class="k">실수령 예상</span><b data-to="${c.net}">${won(c.net)}</b><span class="s">세전 ${won(c.gross)} · 공제 ${won(c.ded)} (${esc(c.dedLabel)})</span>`;
-  } else top.innerHTML = `<span class="k">급여 설정이 없어요</span><span class="s">${can ? "아래 <b>급여 설정</b>에서 기본급·단가·공제를 입력해주세요." : "본인 또는 앱 관리자가 급여 설정을 입력해야 계산돼요."}</span>`;
-  box.appendChild(top);
-  countUp(top.querySelector("b[data-to]"), `${t.id}|${mStart}`);
-  const notes = [];
-  if (c.unchecked) notes.push(`미체크 ${c.unchecked}명이 있어요 · 출석 체크를 하면 반영돼요`);
-  if (c.prev) notes.push(`이전 결제분 ${c.prev}명은 급여에서 제외했어요`);
-  if (notes.length) { const nb = document.createElement("div"); nb.className = "salnote"; nb.innerHTML = notes.map(esc).join("<br>"); box.appendChild(nb); }
-  if (st) {
-    const vb = document.createElement("div"); vb.className = "vatbox";
-    vb.innerHTML = c.lines.map(l => `<div class="kv"><span>${esc(l[0])}${l[1] ? ` <small>${esc(l[1])}</small>` : ""}</span><span>${won(l[2])}</span></div>`).join("")
-      + `<div class="kv"><span>세전 합계</span><span>${won(c.gross)}</span></div><div class="kv"><span>공제 <small>${esc(c.dedLabel)}</small></span><span>−${won(c.ded)}</span></div><div class="kv tot"><span>실수령 예상</span><span>${won(c.net)}</span></div>`;
-    box.appendChild(vb);
-    const fm = st.from_month.slice(0, 7).split("-");
-    const h = document.createElement("div"); h.className = "hint"; h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정으로 계산했어요.`; box.appendChild(h);
+  const c = salCalc(t, st, lessons, regs), can = canEditPay(t.id), hb = homeBranch(t), inst = t.position === "instructor";
+  if (!st) {
+    box.innerHTML = `<div class="salbig"><span class="k">급여 설정이 없어요</span><span class="s">${can ? "아래 <b>급여 설정</b>에서 기본급·단가·공제를 입력해주세요." : "본인 또는 앱 관리자가 급여 설정을 입력해야 계산돼요."}</span></div>`;
+  } else {
+    // 도넛: 기본급 · 수업 수당 · 인센티브 (차례로 그려지기 · 가운데 숫자 올라가기 · 눌러서 강조 · 달 바꾸면 모양 바뀌기)
+    const base = inst ? 0 : st.base, inc = c.lines.filter(l => /등록/.test(l[0])).reduce((x, l) => x + l[2], 0), lesson = c.gross - base - inc;
+    const segs = [["기본급", base, "#1f5fd6"], ["수업 수당", lesson, "#7fa8f5"], ["인센티브", inc, "#0e7a4f"]];
+    const r = 56, C = +(2 * Math.PI * r).toFixed(2), GAP = 2;
+    let acc = 0; const geo = segs.map(([, v]) => { const len = c.gross ? Math.max(0, v) / c.gross * C : 0; const g = { len: Math.max(0, len - (len > GAP ? GAP : 0)), off: -acc }; acc += len; return g; });
+    const dkey = `${t.id}|${mStart}`, prevD = donutState && donutState.who === t.id ? donutState : null;
+    const mode = !prevD ? "draw" : prevD.key !== dkey ? "morph" : "none";
+    const top = document.createElement("div"); top.className = "sdonut";
+    const start = i => mode === "morph" ? prevD.geo[i] : mode === "draw" ? { len: 0, off: geo[i].off } : geo[i];
+    top.innerHTML = `<div class="dc"><svg viewBox="0 0 150 150" role="img" aria-label="세전 ${won(c.gross)} 구성"><circle cx="75" cy="75" r="${r}" fill="none" stroke="#edf1f7" stroke-width="20"/>${segs.map(([, , col], i) => `<circle class="arc" data-i="${i}" cx="75" cy="75" r="${r}" fill="none" stroke="${col}" stroke-width="20" style="stroke-dasharray:${start(i).len.toFixed(1)} ${C};stroke-dashoffset:${start(i).off.toFixed(1)}"/>`).join("")}</svg><div class="c"><span id="dLab">세전</span><b id="dVal">${mode === "draw" ? "0만" : man(c.gross)}</b></div></div>
+      <div class="dl">${segs.map(([n, v, col], i) => v > 0 ? `<button type="button" data-i="${i}"><span style="--c:${col}">${n}</span><b>${man(v)}</b></button>` : "").join("")}<div class="neg"><span style="--c:var(--danger)">공제 ${esc(c.dedLabel)}</span><b>−${man(c.ded)}</b></div></div>`;
+    box.appendChild(top);
+    const arcs = [...top.querySelectorAll(".arc")], reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const setArc = (el, g) => { el.style.strokeDasharray = `${g.len.toFixed(1)} ${C}`; el.style.strokeDashoffset = `${g.off.toFixed(1)}`; };
+    if (mode !== "none") {
+      if (reduce) arcs.forEach((el, i) => setArc(el, geo[i]));
+      else requestAnimationFrame(() => requestAnimationFrame(() => arcs.forEach((el, i) => {
+        el.style.transition = (mode === "draw" ? `stroke-dasharray .6s cubic-bezier(.3,.8,.3,1) ${i * 0.32}s` : "stroke-dasharray .6s ease-in-out, stroke-dashoffset .6s ease-in-out") + ", stroke-width .2s, opacity .2s";
+        setArc(el, geo[i]);
+      })));
+      // 가운데 숫자 올라가기 (그려지는 동안)
+      const dv = top.querySelector("#dVal"), from = mode === "morph" ? prevD.gross : 0, t0 = performance.now(), dur = mode === "draw" ? 1250 : 600;
+      if (!reduce) { const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); if (!dv.isConnected || selI != null) return; dv.textContent = man(from + (c.gross - from) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+      else dv.textContent = man(c.gross);
+    }
+    donutState = { who: t.id, key: dkey, geo, gross: c.gross };
+    // 눌러서 강조: 조각이나 범례를 누르면 그 항목만 두껍게, 가운데에 그 금액
+    let selI = null;
+    const pick = i => {
+      selI = selI === i ? null : i;
+      top.classList.toggle("sel", selI != null);
+      arcs.forEach((el, k) => el.classList.toggle("on", k === selI));
+      top.querySelectorAll(".dl button").forEach(bt => bt.classList.toggle("on", Number(bt.dataset.i) === selI));
+      $("dLab").textContent = selI == null ? "세전" : segs[selI][0]; $("dVal").textContent = man(selI == null ? c.gross : segs[selI][1]);
+    };
+    arcs.forEach(el => el.addEventListener("click", () => pick(Number(el.dataset.i))));
+    top.querySelectorAll(".dl button").forEach(bt => bt.onclick = () => pick(Number(bt.dataset.i)));
+    const net = document.createElement("div"); net.className = "snet";
+    net.innerHTML = `<span>실수령 예상</span><b data-to="${c.net}">${won(c.net)}</b>`;
+    box.appendChild(net);
+    countUp(net.querySelector("b[data-to]"), `${t.id}|${mStart}`);
+    // 핵심 숫자 + 지난달 비교
+    const pv = d.prev && d.prev.mStart ? salCalc(t, salSettingFor(d.settings, t.id, d.prev.mStart) || st, d.prev.lessons.filter(l => l.trainer_id === t.id), d.prev.regs.filter(r => r.trainer_id === t.id)) : null;
+    const diff = (a, b, unit) => b == null ? "" : a === b ? `<small class="same">지난달 같음</small>` : `<small class="${a > b ? "up" : "down"}">지난달 ${a > b ? "+" : "−"}${Math.abs(a - b)}${unit}</small>`;
+    const regN = regs.length, regAmt = c.lines.filter(l => /등록/.test(l[0])).reduce((x, l) => x + l[2], 0);
+    const kp = document.createElement("div"); kp.className = "skpis";
+    kp.innerHTML = inst
+      ? `<div><span>수업</span><b>${c.pgN + c.teamN}회</b>${diff(c.pgN + c.teamN, pv && pv.pgN + pv.teamN, "회")}</div><div><span>단체 포함</span><b>${c.teamN}회</b>${diff(c.teamN, pv && pv.teamN, "회")}</div><div><span>신규·재등록</span><b>${regN}건</b>${regAmt ? `<small class="up">+${won(regAmt)}</small>` : `<small class="same">없음</small>`}</div>`
+      : `<div><span>개인·그룹</span><b>${c.heads}명</b>${diff(c.heads, pv && pv.heads, "명")}</div><div><span>단체</span><b>${c.teamN}회</b>${diff(c.teamN, pv && pv.teamN, "회")}</div><div><span>신규·재등록</span><b>${regN}건</b>${regAmt ? `<small class="up">+${won(regAmt)}</small>` : `<small class="same">없음</small>`}</div>`;
+    box.appendChild(kp);
   }
+  const notes = [];
+  if (c.unchecked) notes.push(`미체크 ${c.unchecked}명 · 출석 체크하면 반영돼요`);
+  if (c.prev) notes.push(`이전 결제분 ${c.prev}명은 급여에서 빠져요`);
+  if (notes.length) { const nb = document.createElement("div"); nb.className = "snote"; nb.textContent = notes.join(" · "); box.appendChild(nb); }
   if (can) {
-    const bar = document.createElement("div"); bar.style.cssText = "display:flex;gap:8px";
-    bar.innerHTML = `<button type="button" class="secondary" id="slSet">급여 설정</button><button type="button" class="secondary" id="slReg">+ 등록 추가</button>`;
+    const bar = document.createElement("div"); bar.className = "sacts";
+    bar.innerHTML = `<button type="button" class="lvab" id="slSet">급여 설정</button><button type="button" class="lvab pr" id="slReg">+ 등록 추가</button>`;
     box.appendChild(bar);
     $("slSet").onclick = () => openSalSet(t, st, mStart);
     $("slReg").onclick = () => openSalReg(t, null, st);
   }
-  // 등록 목록
-  const rl = document.createElement("div"); rl.className = "ledger";
-  rl.innerHTML = `<div class="monthbar">신규·재등록 ${regs.length}건</div>`;
-  if (!regs.length) rl.insertAdjacentHTML("beforeend", `<div class="lr muted"><span class="d"></span><span class="c"><b>이 달 등록이 없어요</b></span><span class="rn"></span></div>`);
-  regs.forEach(r => {
-    const el = document.createElement(can ? "button" : "div"); el.className = "lr"; if (can) el.type = "button";
-    const pct = st ? (r.kind === "new" ? st.new_pct : st.re_pct) : 0;
-    el.innerHTML = `<span class="d">${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))}<small>${dow(r.date)}</small></span><span class="c"><b>${r.kind === "new" ? "신규 등록" : "재등록"}${r.athlete ? ` · ${esc(r.athlete)}` : ""}</b><span>${won(r.amount)}${st ? ` × ${Number(pct)}% = ${won(Math.round(r.amount * pct / 100))}` : ""}${r.memo ? ` · ${esc(r.memo)}` : ""}</span></span><span class="rn">${can ? `<span class="chev">›</span>` : ""}</span>`;
-    if (can) el.onclick = () => openSalReg(t, r, st);
-    rl.appendChild(el);
-  });
-  box.appendChild(rl);
-  // 수업 목록
-  const ll = document.createElement("div"); ll.className = "ledger";
-  const inst = t.position === "instructor";
-  ll.innerHTML = `<div class="monthbar">수업 ${lessons.length}개 · ${inst ? `반영 ${c.pgN + c.teamN}회` : `개인·그룹 ${c.heads}명 · 단체 ${c.teamN}회`}</div>`;
-  if (!lessons.length) ll.insertAdjacentHTML("beforeend", `<div class="lr muted"><span class="d"></span><span class="c"><b>이 달 수업이 없어요</b></span><span class="rn"></span></div>`);
-  lessons.forEach(l => {
-    const el = document.createElement("div");
-    const ok = l.type === "team" || l.counted > 0; el.className = "lr" + (ok ? "" : " muted");
-    const kind = LABEL[l.type] + (l.branch_id !== hb ? ` · ${BN(l.branch_id)}` : "");
-    let res;
-    if (l.type === "team") res = `${esc([l.team, l.grade].filter(Boolean).join(" "))} · 1회 반영`;
-    else {
-      const bits = [inst ? (l.counted ? "1회 반영" : "미반영") : `${l.counted}명 반영`];
-      if (l.same_free) bits.push(`당일취소(미차감) ${l.same_free}명`); if (l.prior) bits.push(`사전취소 ${l.prior}명`);
-      if (l.prev) bits.push(`이전 결제분 ${l.prev}명`); if (l.unchecked) bits.push(`미체크 ${l.unchecked}명`);
-      res = bits.join(" · ") + (l.names ? ` — ${esc(l.names)}` : "");
+  if (st) { const fm = st.from_month.slice(0, 7).split("-"); const h = document.createElement("div"); h.className = "hint"; h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정으로 계산했어요 · 개인·그룹 1명당 ${won(st.per_head || 0)} · 공제 ${c.dedLabel}`; if (inst) h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정 · 수업 1회당 ${won(st.per_lesson)} · 공제 ${c.dedLabel}`; box.appendChild(h); }
+  // 수업 + 등록을 날짜순 한 목록으로
+  const items = [...lessons.map(l => ({ k: "l", date: l.date, t: String(l.start_time).slice(0, 5), l })), ...regs.map(r => ({ k: "r", date: r.date, t: "99", r }))].sort((a, b) => b.date.localeCompare(a.date) || b.t.localeCompare(a.t)); // 최신순
+  { const td = todayIso(), past = items.filter(i => i.date <= td), fut = items.filter(i => i.date > td).reverse(); items.length = 0; items.push(...past, ...(fut.length ? [{ k: "h", n: fut.length }] : []), ...fut); } // 지난 수업 최신순 → 앞으로 예정은 아래
+  const sec = document.createElement("div"); sec.className = "ssec";
+  sec.innerHTML = `<span>수업 ${lessons.length}개${regs.length ? ` · 등록 ${regs.length}건` : ""}</span>${items.length > 8 ? `<button type="button" class="linkbtn" id="salAll">${salShowAll ? "접기" : "전체 보기 ›"}</button>` : ""}`;
+  box.appendChild(sec);
+  const ll = document.createElement("div"); ll.className = "slist";
+  if (!items.length) ll.innerHTML = `<div class="hint" style="padding:10px 0">이 달 수업이 없어요.</div>`;
+  (salShowAll ? items : items.slice(0, 8)).forEach(it => {
+    if (it.k === "h") { const h = document.createElement("div"); h.className = "sfut"; h.textContent = `앞으로 예정 ${it.n}개`; ll.appendChild(h); return; }
+    const el = document.createElement(it.k === "r" && can ? "button" : "div"); if (el.tagName === "BUTTON") el.type = "button";
+    const day = `<span class="d"><b>${Number(it.date.slice(8))}</b><span>${dow(it.date)}</span></span>`;
+    if (it.k === "r") {
+      const r = it.r, pct = st ? Number(r.kind === "new" ? st.new_pct : st.re_pct) : 0;
+      el.className = "sli";
+      el.innerHTML = `${day}<span class="tx"><b>${r.kind === "new" ? "신규 등록" : "재등록"}${r.athlete ? ` · ${esc(r.athlete)}` : ""}</b><span>${won(r.amount)} × ${pct}%${r.memo ? ` · ${esc(r.memo)}` : ""}</span></span><span class="tag g">+${won(Math.round(r.amount * pct / 100))}</span>`;
+      if (can) el.onclick = () => openSalReg(t, r, st);
+    } else {
+      const l = it.l, ok = l.type === "team" || l.counted > 0;
+      el.className = "sli" + (ok ? "" : " muted");
+      const kind = LABEL[l.type] + (l.branch_id !== hb ? ` · ${BN(l.branch_id)}` : "");
+      const who = l.type === "team" ? [l.team, l.grade].filter(Boolean).join(" ") : [l.names, l.same_free ? `당일취소(미차감) ${l.same_free}` : "", l.prior ? `사전취소 ${l.prior}` : "", l.prev ? `이전 결제분 ${l.prev}` : "", l.unchecked ? `미체크 ${l.unchecked}` : ""].filter(Boolean).join(" · ");
+      const tag = l.type === "team" ? "1회" : inst ? (l.counted ? "1회" : "미반영") : `${l.counted}명`;
+      el.innerHTML = `${day}<span class="tx"><b>${String(l.start_time).slice(0, 5)} ${esc(kind)}</b><span>${esc(who) || "&nbsp;"}</span></span><span class="tag${ok ? "" : " off"}">${tag}</span>`;
     }
-    el.innerHTML = `<span class="d">${Number(l.date.slice(5, 7))}/${Number(l.date.slice(8))}<small>${dow(l.date)}</small></span><span class="c"><b>${String(l.start_time).slice(0, 5)} ${esc(kind)}</b><span>${res}</span></span><span class="rn"></span>`;
     ll.appendChild(el);
   });
   box.appendChild(ll);
+  if ($("salAll")) $("salAll").onclick = () => { salShowAll = !salShowAll; render(); };
 }
+let salShowAll = false;
 /* 급여 설정 창 */
 let ssT = null, ssRow = null, ssD = "none";
 function setSsDed(k) {
@@ -1939,6 +1995,242 @@ $("srDel").onclick = () => confirmBtn($("srDel"), "정말 삭제", () => busy($(
   if (error) return toast(friendly(error), true);
   close(); toast("등록을 삭제했어요"); salData = null; render();
 }));
+/* ---------- 연차 (내 연차 · 트레이너 연차) ---------- */
+// 저장은 분 단위. 1일 = 8시간 = 480분
+const DAYMIN = 480;
+let lvOpen = false, lvList = false, lvWho = null, lvOff = 0, lvData = null, lvTok = 0;
+const lvDays = m => { const v = Math.round(m / DAYMIN * 100) / 100; return String(v); };
+const lvHM = m => { const h = Math.floor(Math.abs(m) / 60), mi = Math.abs(m) % 60; return `${h ? h + "시간" : ""}${h && mi ? " " : ""}${mi ? mi + "분" : ""}` || "0분"; };
+const canEditLv = tid => !!me && (me.id === tid || isAdmin());
+const addYears = (isoD, n) => { const [y, m, d] = isoD.split("-").map(Number); const t = new Date(y + n, m - 1, d); return iso(t); };
+const minusDay = isoD => { const [y, m, d] = isoD.split("-").map(Number); return iso(new Date(y, m - 1, d - 1)); };
+// 계약 기록으로 연차 기간 만들기: 계약 월 1일부터 1년씩, 다음 계약이 시작되면 전날에 끝남
+function lvPeriods(contracts) {
+  const cs = contracts.slice().sort((a, b) => a.start_month.localeCompare(b.start_month)), today = todayIso(), out = [];
+  cs.forEach((c, i) => {
+    const next = cs[i + 1] ? cs[i + 1].start_month : null;
+    for (let k = 0; ; k++) {
+      const from = addYears(c.start_month, k); if (next && from >= next) break; if (from > today && out.length) break;
+      let to = minusDay(addYears(c.start_month, k + 1)), cut = false;
+      if (next && to >= next) { to = minusDay(next); cut = true; }
+      out.push({ from, to, cut, base: c.base_days, cid: c.id });
+      if (from > today) break;
+    }
+  });
+  let cur = out.findIndex(p => p.from <= today && p.to >= today); if (cur < 0) cur = out.length - 1;
+  return { list: out, cur };
+}
+function lvPeriod(contracts, off) {
+  const ps = lvPeriods(contracts); const i = ps.cur + off;
+  return i >= 0 && i < ps.list.length ? { ...ps.list[i], k: i, first: i === 0 } : null;
+}
+// 일요일 빼고 날짜 세기
+const workDaysBetween = (a, b) => { let n = 0; const [y1, m1, d1] = a.split("-").map(Number); const t = new Date(y1, m1 - 1, d1); while (iso(t) <= b) { if (t.getDay() !== 0) n++; t.setDate(t.getDate() + 1); } return n; };
+function lvCalc(st, logs, per) {
+  const inP = logs.filter(l => per && l.date >= per.from && l.date <= per.to);
+  const base = (per ? per.base : 12) * DAYMIN;
+  const bonus = inP.filter(l => l.kind === "bonus").reduce((s, l) => s + l.minutes, 0);
+  const used = inP.filter(l => l.kind !== "bonus").reduce((s, l) => s + l.minutes, 0);
+  return { inP, base, bonus, used, total: base + bonus, left: base + bonus - used };
+}
+function openLv(list) {
+  if (layer() !== "lv" && layer() !== "lvd") history.pushState({ layer: "lv" }, "");
+  salOpen = false; salWho = null; mgrOpen = false; mgrDetail = null;
+  lvOpen = true; lvList = list; lvWho = list ? null : me.id; lvOff = 0; lvData = null; render(); window.scrollTo(0, 0);
+}
+function openLvWho(tid) { history.pushState({ layer: "lvd" }, ""); lvWho = tid; lvOff = 0; render(); window.scrollTo(0, 0); }
+$("lvBtn").onclick = () => openLv(false);
+$("lvAllBtn").onclick = () => openLv(true);
+$("lvBack").onclick = () => history.back();
+$("lvPrev").onclick = () => { lvOff--; render(); };
+$("lvNext").onclick = () => { if (lvOff < 0) { lvOff++; render(); } };
+async function lvLoad() {
+  if (lvData && !lvData.stale) return lvData;
+  const tok = ++lvTok;
+  const [st, lg] = await Promise.all([sb.from("leave_contracts").select("*").order("start_month"), fetchAll("leave_logs", "*", q => q.order("date", { ascending: false }))]);
+  if (st.error) throw st.error;
+  if (tok !== lvTok) return null;
+  lvData = { settings: st.data || [], logs: lg || [] }; return lvData;
+}
+async function renderLv() {
+  const box = $("list"); $("summary").innerHTML = "";
+  const showList = lvList && !lvWho, t = lvWho ? T(lvWho) : null;
+  $("lvTitle").textContent = showList ? "트레이너 연차" : t && t.id === me.id ? "내 연차" : `${t ? t.name : ""} 트레이너 연차`;
+  $("lvSub2").textContent = t && !showList ? [POS[t.position], homeBranch(t) ? BN(homeBranch(t)) : ""].filter(Boolean).join(" · ") : "";
+  $("hLv").querySelector(".lvper").hidden = showList;
+  $("hLv").querySelector(".back").hidden = !lvWho || (!lvList && lvWho === me.id); // 메뉴에서 연 내 연차는 위쪽 제목만
+  if (!lvData) box.innerHTML = SKEL();
+  let d; try { d = await lvLoad(); } catch (e) { box.innerHTML = `<div class="empty">${esc(friendly(e))}</div>`; return; }
+  if (!d || !lvOpen) return;
+  if (showList) return renderLvList(box, d);
+  renderLvOne(box, d, t);
+}
+function renderLvList(box, d) {
+  box.innerHTML = "";
+  const pool = salViewable().filter(t => t.active);
+  const lg = document.createElement("div"); lg.className = "ledger";
+  const rank = (t, b) => isMgr(t, b) ? 0 : t.position === "staff" ? 1 : 2;
+  const row = t => {
+    const cs = d.settings.filter(s => s.trainer_id === t.id), st = cs.length ? cs : null, per = st && lvPeriod(cs, 0), c = lvCalc(st, d.logs.filter(l => l.trainer_id === t.id), per);
+    const r = document.createElement("button"); r.type = "button"; r.className = "lr tline";
+    r.innerHTML = `<span class="d" style="font-family:var(--sans)">${esc(t.name)}</span><span class="c"><b>${st ? `남은 ${lvDays(c.left)}일 <small style="color:var(--muted);font-weight:500">/ ${lvDays(c.total)}일</small>` : "계약 기록 없음"}</b><span>${esc(POS[t.position])}${st ? ` · 사용 ${lvDays(c.used)}일` : ""}</span>${st ? `<span class="dbar" aria-hidden="true"><i style="width:${c.total ? Math.max(0, Math.min(100, c.left / c.total * 100)) : 0}%"></i></span>` : ""}</span><span class="rn chev">›</span>`;
+    r.onclick = () => openLvWho(t.id); lg.appendChild(r);
+  };
+  const head = txt => { const h = document.createElement("div"); h.className = "grphead"; h.textContent = txt; lg.appendChild(h); };
+  branches.filter(b => b.active).forEach(b => {
+    const inB = pool.filter(t => homeBranch(t) === b.id).sort((x, y) => rank(x, b.id) - rank(y, b.id) || x.name.localeCompare(y.name, "ko"));
+    if (inB.length) { head(b.name); inB.forEach(row); }
+  });
+  $("summary").innerHTML = `<span>${pool.length}명 · 지금 연차 기간 기준</span><span class="hint">${isAdmin() ? "이름을 눌러 기록을 보고 고칠 수 있어요" : "보기 전용이에요"}</span>`;
+  box.appendChild(lg);
+}
+function renderLvOne(box, d, t) {
+  box.innerHTML = "";
+  if (!t) { box.innerHTML = `<div class="empty">트레이너를 찾을 수 없어요.</div>`; return; }
+  const cs = d.settings.filter(s => s.trainer_id === t.id), st = cs.length ? cs : null, can = canEditLv(t.id);
+  const per = st && lvPeriod(cs, lvOff);
+  $("lvPeriod").textContent = per ? `${per.from.replace(/-/g, ".")} ~ ${per.to.replace(/-/g, ".")}` : "연차 기간 없음";
+  $("lvPsub").textContent = per ? [lvOff === 0 ? "지금 연차 기간" : "이전 기간", per.cut ? "재계약으로 종료" : ""].filter(Boolean).join(" · ") : "";
+  $("lvNext").disabled = lvOff >= 0; $("lvPrev").disabled = !per || per.first;
+  if (!st) {
+    box.innerHTML = `<div class="salbig"><span class="k">계약 기록이 없어요</span><span class="s">${can ? "아래 <b>연차 설정</b>에서 계약 연도와 월을 넣으면 연차가 계산돼요." : "본인 또는 앱 관리자가 계약 연도와 월을 입력해야 계산돼요."}</span></div>`;
+    if (can) { const b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.textContent = "연차 설정"; b.onclick = () => openLvSet(t); box.appendChild(b); }
+    return;
+  }
+  const c = lvCalc(st, d.logs.filter(l => l.trainer_id === t.id), per);
+  const ended = per.to < todayIso();
+  const uA = c.inP.filter(l => l.kind === "annual").reduce((x, l) => x + l.minutes, 0), uH = c.inP.filter(l => l.kind === "hour").reduce((x, l) => x + l.minutes, 0);
+  const pc = m => c.total ? Math.max(0, Math.min(100, m / c.total * 100)) : 0;
+  // 파란 카드 (쌓인 막대)
+  const top = document.createElement("div"); top.className = "lvhero" + (ended ? " ended" : "");
+  top.innerHTML = `<span class="l">${ended ? "기간이 끝나 없어진 연차" : "남은 연차"}</span><b class="n">${lvDays(c.left)}<small>일</small></b>
+    <span class="h">${lvHM(Math.max(0, c.left))}${c.left < 0 ? " 초과" : ""} · 총 ${lvDays(c.total)}일 중${c.bonus ? ` (포상 +${lvDays(c.bonus)}일 포함)` : ""}</span>
+    <div class="sbar" role="img" aria-label="연차 ${lvDays(uA)}일, 시간차 ${lvDays(uH)}일 사용, ${lvDays(Math.max(0, c.left))}일 남음"><i style="width:${pc(uA)}%;background:#fff"></i><i style="width:${pc(uH)}%;background:#c9b8ff"></i></div>
+    <div class="leg"><span style="--c:#fff">연차 ${lvDays(uA)}일</span><span style="--c:#c9b8ff">시간차 ${lvDays(uH)}일</span><span style="--c:rgb(255 255 255/.35)">남음 ${lvDays(Math.max(0, c.left))}일</span></div>`;
+  box.appendChild(top);
+  if (can && lvOff === 0) {
+    const bar = document.createElement("div"); bar.className = "lvacts";
+    bar.innerHTML = `<button type="button" class="lvab pr" id="lvUse">+ 연차 쓰기</button><button type="button" class="lvab" id="lvBonus">포상</button><button type="button" class="lvab" id="lvSet">설정</button>`;
+    box.appendChild(bar);
+    $("lvUse").onclick = () => openLvUse(t, null, c, per); $("lvBonus").onclick = () => openLvBonus(t, null, per); $("lvSet").onclick = () => openLvSet(t);
+  }
+  // 타임라인
+  const tl = document.createElement("div"); tl.className = "lvtl";
+  tl.innerHTML = `<div class="lvsec">기록 ${c.inP.length}건</div>`;
+  if (!c.inP.length) tl.insertAdjacentHTML("beforeend", `<div class="hint" style="padding:8px 0">이 기간 기록이 없어요.</div>`);
+  const today = todayIso();
+  c.inP.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(l => {
+    const el = document.createElement(can ? "button" : "div"); if (can) el.type = "button";
+    el.className = "lvti " + l.kind + (l.date > today ? " fut" : "");
+    const title = l.kind === "bonus" ? `포상 연차 +${lvDays(l.minutes)}일` : l.kind === "annual" ? `연차 ${lvDays(l.minutes)}일` : `시간차 ${lvHM(l.minutes)}`;
+    const dt = `${Number(l.date.slice(5, 7))}월 ${Number(l.date.slice(8))}일 (${dow(l.date)})${l.kind === "annual" && l.end_date !== l.date ? ` ~ ${Number(l.end_date.slice(5, 7))}월 ${Number(l.end_date.slice(8))}일` : ""}`;
+    const sub = [dt, l.memo, l.kind === "hour" ? `${lvDays(l.minutes)}일` : "", l.date > today ? "예정" : "", l.created_by && l.created_by !== l.trainer_id ? `${(T(l.created_by) || {}).name || ""} 입력` : ""].filter(Boolean).join(" · ");
+    el.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="tx"><b>${title}</b><span>${esc(sub)}</span></span><span class="v">${l.kind === "bonus" ? "+" : "−"}${lvDays(l.minutes)}</span>`;
+    if (can) el.onclick = () => l.kind === "bonus" ? openLvBonus(t, l, per) : openLvUse(t, l, c, per);
+    tl.appendChild(el);
+  });
+  box.appendChild(tl);
+}
+/* 연차·시간차 쓰기 */
+let luT = null, luRow = null, luK = "annual", luH = 1, luM = 0, luC = null;
+function luMinutes() {
+  if (luK === "hour") return luH * 60 + luM;
+  const a = $("luDate").value, b = $("luEnd").value || a; if (!a || b < a) return 0;
+  return workDaysBetween(a, b) * DAYMIN;
+}
+function luDraw() {
+  press("#luKinds button", "k", luK); press("#luMins button", "m", String(luM));
+  $("luEndBox").hidden = luK !== "annual"; $("luHourBox").hidden = luK !== "hour"; $("luDateLbl").textContent = luK === "annual" ? "시작일" : "날짜";
+  $("luH").textContent = luH; $("luHm").disabled = luH <= 0; $("luHp").disabled = luH >= 8;
+  const m = luMinutes(), prev = luRow ? luRow.minutes : 0, after = luC.left + prev - m;
+  const h = $("luHint");
+  if (!m) { h.className = "roundinfo"; h.textContent = luK === "annual" ? "날짜를 골라주세요" : "시간을 골라주세요"; return; }
+  h.className = "roundinfo" + (after < 0 ? " bad" : "");
+  h.textContent = `${luK === "annual" ? `${m / DAYMIN}일 (일요일 제외)` : `${lvHM(m)} = ${lvDays(m)}일`} · 남은 연차 ${lvDays(luC.left + prev)}일 → ${lvDays(after)}일${after < 0 ? " (남은 연차를 넘어요)" : ""}`;
+}
+document.querySelectorAll("#luKinds button").forEach(b => b.onclick = () => { luK = b.dataset.k; luDraw(); });
+document.querySelectorAll("#luMins button").forEach(b => b.onclick = () => { luM = Number(b.dataset.m); if (luH === 8) luM = 0; luDraw(); });
+$("luHm").onclick = () => { luH = Math.max(0, luH - 1); luDraw(); };
+$("luHp").onclick = () => { luH = Math.min(8, luH + 1); if (luH === 8) luM = 0; luDraw(); };
+$("luDate").onchange = () => { if (!$("luEnd").value || $("luEnd").value < $("luDate").value) $("luEnd").value = $("luDate").value; luDraw(); };
+$("luEnd").onchange = luDraw;
+function openLvUse(t, row, c, per) {
+  luT = t; luRow = row; luC = c; $("luErr").textContent = "";
+  $("luTitle").textContent = row ? "기록 수정" : "연차 쓰기"; $("luSub").textContent = `${t.name} 트레이너 · ${per.from.replace(/-/g, ".")} ~ ${per.to.replace(/-/g, ".")}`;
+  luK = row ? row.kind : "annual"; luH = row && row.kind === "hour" ? Math.floor(row.minutes / 60) : 1; luM = row && row.kind === "hour" ? row.minutes % 60 : 0;
+  const today = todayIso(); $("luDate").value = row ? row.date : today; $("luEnd").value = row ? row.end_date : today;
+  $("luDate").min = $("luEnd").min = per.from; $("luDate").max = $("luEnd").max = per.to;
+  $("luMemo").value = row ? row.memo : ""; $("luDel").hidden = !row; luDraw(); show($("lvUseSheet"));
+}
+$("luForm").onsubmit = e => { e.preventDefault(); busy($("luForm").querySelector(".primary"), async () => {
+  const m = luMinutes(), date = $("luDate").value;
+  if (!date) return $("luErr").textContent = "날짜를 골라주세요.";
+  if (!m) return $("luErr").textContent = luK === "annual" ? "일요일만 고르셨어요. 날짜를 다시 골라주세요." : "시간을 골라주세요.";
+  const row = { trainer_id: luT.id, kind: luK, date, end_date: luK === "annual" ? ($("luEnd").value || date) : date, minutes: m, memo: $("luMemo").value.trim() };
+  const { error } = luRow ? await sb.from("leave_logs").update(row).eq("id", luRow.id) : await sb.from("leave_logs").insert({ ...row, created_by: me.id });
+  if (error) return $("luErr").textContent = friendly(error);
+  close(); toast(luRow ? "기록을 고쳤어요" : `${luK === "annual" ? "연차" : "시간차"}를 기록했어요`); if (lvData) lvData.stale = true; workCache = {}; render();
+}); };
+$("luDel").onclick = () => confirmBtn($("luDel"), "정말 삭제", () => busy($("luDel"), async () => {
+  const { error } = await sb.from("leave_logs").delete().eq("id", luRow.id);
+  if (error) return toast(friendly(error), true);
+  close(); toast("삭제했어요"); if (lvData) lvData.stale = true; workCache = {}; render();
+}));
+/* 포상 연차 */
+let lbT = null, lbRow = null;
+function openLvBonus(t, row, per) {
+  lbT = t; lbRow = row; $("lbErr").textContent = ""; $("lbTitle").textContent = row ? "포상 연차 수정" : "포상 연차 추가";
+  $("lbDays").value = row ? row.minutes / DAYMIN : 1; $("lbDate").value = row ? row.date : todayIso(); $("lbDate").min = per.from; $("lbDate").max = per.to;
+  $("lbMemo").value = row ? row.memo : ""; $("lbDel").hidden = !row; show($("lvBonusSheet"));
+}
+$("lbForm").onsubmit = e => { e.preventDefault(); busy($("lbForm").querySelector(".primary"), async () => {
+  const dd = Number($("lbDays").value), date = $("lbDate").value;
+  if (!dd || dd <= 0) return $("lbErr").textContent = "일수를 입력해주세요."; if (!date) return $("lbErr").textContent = "받은 날짜를 골라주세요.";
+  if (!$("lbMemo").value.trim()) return $("lbErr").textContent = "사유를 적어주세요.";
+  const row = { trainer_id: lbT.id, kind: "bonus", date, end_date: date, minutes: Math.round(dd * DAYMIN), memo: $("lbMemo").value.trim() };
+  const { error } = lbRow ? await sb.from("leave_logs").update(row).eq("id", lbRow.id) : await sb.from("leave_logs").insert({ ...row, created_by: me.id });
+  if (error) return $("lbErr").textContent = friendly(error);
+  close(); toast("포상 연차를 기록했어요"); if (lvData) lvData.stale = true; render();
+}); };
+$("lbDel").onclick = () => confirmBtn($("lbDel"), "정말 삭제", () => busy($("lbDel"), async () => {
+  const { error } = await sb.from("leave_logs").delete().eq("id", lbRow.id);
+  if (error) return toast(friendly(error), true);
+  close(); toast("삭제했어요"); if (lvData) lvData.stale = true; render();
+}));
+/* 연차 설정: 계약 기록 추가·삭제 */
+let lsT = null;
+const ymText = d => `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월`;
+function lsDraw() {
+  const cs = (lvData ? lvData.settings : []).filter(c => c.trainer_id === lsT.id).sort((a, b) => a.start_month.localeCompare(b.start_month));
+  const ps = lvPeriods(cs), curC = ps.list[ps.cur] ? ps.list[ps.cur].cid : null;
+  $("lsList").innerHTML = cs.length ? cs.map(c => `<div class="lsRow"><b>${ymText(c.start_month)}</b><span>${c.base_days}일${c.id === curC ? " · 지금 계약" : ""}</span><button type="button" class="linkbtn" data-del="${c.id}">삭제</button></div>`).join("") : `<div class="hint">아직 계약 기록이 없어요.</div>`;
+  $("lsList").querySelectorAll("[data-del]").forEach(b => b.onclick = () => confirmBtn(b, "정말 삭제", () => busy(b, async () => {
+    const { error } = await sb.from("leave_contracts").delete().eq("id", Number(b.dataset.del));
+    if (error) return $("lsErr").textContent = friendly(error);
+    lvData = null; await lvLoad(); lsDraw(); render(); toast("계약 기록을 지웠어요");
+  })));
+  // 추가 미리보기
+  const sm = `${$("lsY").value}-${pad(Number($("lsM").value))}-01`, pv = $("lsPrev");
+  if (cs.some(c => c.start_month === sm)) { pv.className = "roundinfo bad"; pv.textContent = "이미 있는 계약 월이에요."; return; }
+  const before = lvPeriods(cs).list.find(p => p.from < sm && p.to >= sm);
+  pv.className = "roundinfo";
+  pv.textContent = before ? `${before.from.replace(/-/g, ".")} 기간이 ${minusDay(sm).replace(/-/g, ".")}에 끝나고, ${sm.replace(/-/g, ".")}부터 새로 ${Number($("lsBase").value) || 0}일이 생겨요.` : `${sm.replace(/-/g, ".")}부터 1년씩 ${Number($("lsBase").value) || 0}일이 생겨요.`;
+}
+async function openLvSet(t) {
+  lsT = t; $("lsErr").textContent = ""; $("lsSub").textContent = `${t.name} 트레이너`;
+  const n = new Date(); $("lsY").value = n.getFullYear(); $("lsM").value = n.getMonth() + 1; $("lsBase").value = 12;
+  if (!lvData) await lvLoad(); lsDraw(); show($("lvSetSheet"));
+}
+["lsY", "lsM", "lsBase"].forEach(id => $(id).addEventListener("input", lsDraw));
+$("lsAddBtn").onclick = () => busy($("lsAddBtn"), async () => {
+  $("lsErr").textContent = "";
+  const sm = `${$("lsY").value}-${pad(Number($("lsM").value))}-01`, base = Number($("lsBase").value);
+  if (isNaN(base) || base < 0) return $("lsErr").textContent = "기본 연차를 0 이상으로 입력해주세요.";
+  if (lvData && lvData.settings.some(c => c.trainer_id === lsT.id && c.start_month === sm)) return $("lsErr").textContent = "이미 있는 계약 월이에요.";
+  const { error } = await sb.from("leave_contracts").insert({ trainer_id: lsT.id, start_month: sm, base_days: Math.round(base) });
+  if (error) return $("lsErr").textContent = friendly(error);
+  lvData = null; await lvLoad(); lsDraw(); render(); toast(`${ymText(sm)} 계약을 추가했어요`);
+});
 /* 톱니바퀴 설정 메뉴 */
 function setGear(open) { $("gearMenu").hidden = !open; $("gearBtn").setAttribute("aria-expanded", open); }
 $("gearBtn").onclick = e => { e.stopPropagation(); setGear($("gearMenu").hidden); };
