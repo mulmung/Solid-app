@@ -493,7 +493,7 @@ function renderLedger() {
   if (!ledgerLessons) { box.innerHTML = `${SKEL()}`; return; }
   const s = status(a); const ls = ledgerLessons.slice().sort(sortL); const map = rounds(a, ls); const today = todayIso();
   let top = "";
-  if (a.plan === "pass") top = `<div><div class="hint">남은 회차</div><div class="big num" style="color:var(--${s.left <= 0 ? "danger" : s.left === 1 ? "warn" : "ok"})">${s.left}<span style="font-size:15px;color:var(--muted)"> / ${s.total}</span></div></div>`;
+  if (a.plan === "pass") top = `<div><div class="hint">남은 회차</div><div class="big num" style="color:var(--${s.left <= 0 ? "danger" : s.left === 1 ? "warn" : "ok"})">${s.left}<span style="font-size:15px;color:var(--muted)"> / ${s.total}</span></div><div class="pbar ${s.left <= 0 ? "bad" : s.left === 1 ? "warn" : ""}" role="progressbar" aria-label="남은 회차" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${Math.max(0, s.left)}"><i style="width:${s.total ? Math.max(0, Math.min(100, s.left / s.total * 100)) : 0}%"></i></div></div>`;
   if (a.plan === "monthly") top = `<div><div class="hint">이번 달 진행</div><div class="big num">${s.n}회 <span style="font-size:15px;color:var(--muted)">· ${won(s.n * a.price)}</span></div>${s.open.length ? `<div class="hint" style="color:var(--danger)">미정산: ${s.open.map(m => Number(m.slice(5)) + "월").join(", ")}</div>` : ""}</div>`;
   if (a.plan === "visit") top = `<div><div class="hint">미결제</div><div class="big num" style="color:var(--${s.unpaid ? "danger" : "ok"})">${s.unpaid}건</div></div>`;
   const TABS = [["pay", "결제 기록"], ["ms", "측정 기록"], ["info", "선수 정보"]];
@@ -1717,12 +1717,14 @@ function renderSalList(box, d, mStart) {
   const pool = salViewable().filter(t => t.active || d.lessons.some(l => l.trainer_id === t.id));
   const lg = document.createElement("div"); lg.className = "ledger";
   const rank = (t, b) => isMgr(t, b) ? 0 : t.position === "staff" ? 1 : 2;
+  const netOf = t => salCalc(t, salSettingFor(d.settings, t.id, mStart), d.lessons.filter(l => l.trainer_id === t.id), d.regs.filter(r => r.trainer_id === t.id)).net;
+  const maxNet = Math.max(1, ...pool.map(netOf));
   const row = t => {
     const c = salCalc(t, salSettingFor(d.settings, t.id, mStart), d.lessons.filter(l => l.trainer_id === t.id), d.regs.filter(r => r.trainer_id === t.id));
     const hb = homeBranch(t);
     const r = document.createElement("button"); r.type = "button"; r.className = "lr tline" + (t.active ? "" : " muted");
     const tags = [POS[t.position], hb && isMgr(t, hb) ? "지점 관리자" : "", t.active ? "" : "퇴사"].filter(Boolean).join(" · ");
-    r.innerHTML = `<span class="d" style="font-family:var(--sans)">${esc(t.name)}</span><span class="c"><b>${c.st ? won(c.net) : "급여 설정 없음"}</b><span>${esc(tags)}${c.st ? ` · 세전 ${won(c.gross)}` : ""}${c.unchecked ? ` · 미체크 ${c.unchecked}명` : ""}</span></span><span class="rn chev">›</span>`;
+    r.innerHTML = `<span class="d" style="font-family:var(--sans)">${esc(t.name)}</span><span class="c"><b>${c.st ? won(c.net) : "급여 설정 없음"}</b><span>${esc(tags)}${c.st ? ` · 세전 ${won(c.gross)}` : ""}${c.unchecked ? ` · 미체크 ${c.unchecked}명` : ""}</span>${c.st ? `<span class="dbar" aria-hidden="true"><i style="width:${Math.max(2, c.net / maxNet * 100)}%"></i></span>` : ""}</span><span class="rn chev">›</span>`;
     r.onclick = () => openSalWho(t.id); lg.appendChild(r);
   };
   const head = txt => { const h = document.createElement("div"); h.className = "grphead"; h.textContent = txt; lg.appendChild(h); };
@@ -1738,6 +1740,15 @@ function renderSalList(box, d, mStart) {
   if (!any) { box.innerHTML = `<div class="empty">볼 수 있는 트레이너가 없어요.</div>`; return; }
   box.appendChild(lg);
 }
+/* 실수령 숫자 올라가기 (같은 사람·같은 달은 한 번만) */
+let countKey = "";
+function countUp(el, key) {
+  if (!el || countKey === key) return; countKey = key;
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const to = Number(el.dataset.to) || 0, t0 = performance.now(), dur = 700;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = won(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function renderSalOne(box, d, t, mStart) {
   box.innerHTML = "";
   if (!t) { box.innerHTML = `<div class="empty">트레이너를 찾을 수 없어요.</div>`; return; }
@@ -1746,9 +1757,10 @@ function renderSalOne(box, d, t, mStart) {
   const c = salCalc(t, st, lessons, regs), can = canEditPay(t.id), hb = homeBranch(t);
   const top = document.createElement("div"); top.className = "salbig";
   if (st) {
-    top.innerHTML = `<span class="k">실수령 예상</span><b>${won(c.net)}</b><span class="s">세전 ${won(c.gross)} · 공제 ${won(c.ded)} (${esc(c.dedLabel)})</span>`;
+    top.innerHTML = `<span class="k">실수령 예상</span><b data-to="${c.net}">${won(c.net)}</b><span class="s">세전 ${won(c.gross)} · 공제 ${won(c.ded)} (${esc(c.dedLabel)})</span>`;
   } else top.innerHTML = `<span class="k">급여 설정이 없어요</span><span class="s">${can ? "아래 <b>급여 설정</b>에서 기본급·단가·공제를 입력해주세요." : "본인 또는 앱 관리자가 급여 설정을 입력해야 계산돼요."}</span>`;
   box.appendChild(top);
+  countUp(top.querySelector("b[data-to]"), `${t.id}|${mStart}`);
   const notes = [];
   if (c.unchecked) notes.push(`미체크 ${c.unchecked}명이 있어요 · 출석 체크를 하면 반영돼요`);
   if (c.prev) notes.push(`이전 결제분 ${c.prev}명은 급여에서 제외했어요`);
@@ -2081,3 +2093,35 @@ sb.auth.onAuthStateChange((evt, session) => {
 
 /* 월 구분줄 sticky 위치용 헤더 높이 */
 { const hd = document.querySelector("header"); const setH = () => document.documentElement.style.setProperty("--hdrH", hd.offsetHeight + "px"); const hro = new ResizeObserver(setH); hro.observe(hd); setH(); }
+
+/* 스케줄 날짜 좌우로 밀기 (swipe) + 당겨서 새로고침 (pull to refresh) */
+{
+  const onSched = () => me && tab === "sched" && !salOpen && !mgrOpen && !workOpen && !tplOpen && !rankOpen && !openSheetEl;
+  const canPull = () => me && !openSheetEl && !mgrOpen && (tab === "sched" || tab === "roll");
+  const ptr = document.createElement("div"); ptr.className = "ptr"; ptr.setAttribute("aria-hidden", "true"); ptr.innerHTML = `<span class="ptr-i"></span><span class="ptr-t"></span>`; document.body.appendChild(ptr);
+  let sx = 0, sy = 0, st = 0, pulling = false, pd = 0, busyPull = false, skip = false;
+  const setPtr = (h, txt, spin) => { ptr.style.height = h + "px"; ptr.querySelector(".ptr-t").textContent = txt; ptr.classList.toggle("spin", !!spin); ptr.classList.toggle("on", h > 0); };
+  document.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1) return; const tg = e.target;
+    skip = !!tg.closest("input,select,textarea,.sheet,.demobar,.scroll,.lgtabs,.seg,.wdbar");
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); pulling = !skip && window.scrollY <= 0 && canPull() && !busyPull; pd = 0;
+  }, { passive: true });
+  document.addEventListener("touchmove", e => {
+    if (!pulling) return; const dy = e.touches[0].clientY - sy, dx = e.touches[0].clientX - sx;
+    if (dy <= 0 || Math.abs(dx) > dy) { pd = 0; setPtr(0, ""); return; }
+    pd = Math.min(90, dy / 2); setPtr(pd, pd >= 56 ? "놓으면 새로고침" : "당겨서 새로고침");
+  }, { passive: true });
+  document.addEventListener("touchend", async e => {
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (pulling && pd >= 56) {
+      pulling = false; busyPull = true; setPtr(48, "새로고침 중…", true);
+      try { await refresh(); } finally { busyPull = false; setPtr(0, ""); }
+      return;
+    }
+    pulling = false; if (pd) setPtr(0, "");
+    if (!skip && onSched() && Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - st < 600) {
+      const n = dx < 0 ? 1 : -1; const l = $("list");
+      shift(n); l.classList.remove("slide-l", "slide-r"); void l.offsetWidth; l.classList.add(n > 0 ? "slide-l" : "slide-r");
+    }
+  }, { passive: true });
+}

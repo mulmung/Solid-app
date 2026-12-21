@@ -375,3 +375,19 @@ button.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;heig
 button.busy:not(.primary)::after{border-color:var(--accent) var(--accent) var(--accent) transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.sk-a,.sk-b,button.busy::after{animation:none}}
+
+/* ---------- 화면 다듬기 B (swipe·pull to refresh·data bars·progress bar·count up) ---------- */
+html,body{overscroll-behavior-y:contain}
+.slide-l{animation:slideL .22s ease-out}.slide-r{animation:slideR .22s ease-out}
+@keyframes slideL{from{transform:translateX(28px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes slideR{from{transform:translateX(-28px);opacity:.3}to{transform:none;opacity:1}}
+.ptr{position:fixed;left:0;right:0;top:calc(var(--hdrH,0px) + env(safe-area-inset-top,0px));height:0;overflow:hidden;z-index:4;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:600;color:var(--accent);background:linear-gradient(var(--accent-soft),transparent);pointer-events:none}
+.ptr:not(.on){transition:height .2s ease-out}
+.ptr-i{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--accent);border-right-color:transparent}
+.ptr.spin .ptr-i{animation:spin .7s linear infinite}
+.dbar{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
+.dbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.pbar{height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden;width:min(220px,60vw)}
+.pbar i{display:block;height:100%;border-radius:4px;background:var(--ok)}
+.pbar.warn i{background:var(--warn)}.pbar.bad i{background:var(--danger)}
+@media (prefers-reduced-motion:reduce){.slide-l,.slide-r,.ptr.spin .ptr-i{animation:none}}
