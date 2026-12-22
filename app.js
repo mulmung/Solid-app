@@ -259,9 +259,10 @@ function rounds(a, ls) {
   if (a.plan === "pass") {
     const units = paysOf(a).filter(p => p.kind === "pass" || p.kind === "trial" || p.kind === "carry");
     let u = 0, n = units.length ? (units[0].used || 0) : 0;
+    map.use = {}; units.forEach(p => map.use[p.id] = p.used || 0);
     ch.forEach(l => {
       while (u < units.length && n >= units[u].count) { u++; n = u < units.length ? (units[u].used || 0) : 0; }
-      if (u < units.length) { n++; map[l.id] = units[u].kind === "trial" ? "체험" : `${n}/${units[u].count}회차`; }
+      if (u < units.length) { n++; map.use[units[u].id] = n; map[l.id] = units[u].kind === "trial" ? "체험" : `${n}/${units[u].count}회차`; }
       else map[l.id] = "초과";
     });
   } else if (a.plan === "monthly") {
@@ -542,7 +543,7 @@ function renderList() {
 }
 async function openLedger(id) {
   if (layer() !== "ledger") history.pushState({ layer: "ledger" }, "");
-  ledgerId = id; ledgerLessons = null; render(); window.scrollTo(0, 0);
+  ledgerId = id; ledgerLessons = null; lgFxKey = ""; lgFxPrev = null; lgFutOpen = false; render(); window.scrollTo(0, 0);
   try { await loadLedger(id); } catch (e) { toast(friendly(e), true); }
   if (ledgerId === id) render();
 }
@@ -558,54 +559,100 @@ function payLabel(p) {
 function renderLedger() {
   const a = A(ledgerId); if (!a) { ledgerId = null; return render(); }
   $("lgName").textContent = a.name;
-  $("lgSub").textContent = `${a.archived ? "보관됨 · " : ""}${[...(athleteBr[a.id] || [])].map(BN).join("·")} · ${a.team}${a.by ? " · " + ageText(a) : ""} · ${PLAN[a.plan]} · 단가 ${won(a.price)}`;
+  // 이름 아래 정보 칩
+  const sub = $("lgSub"); sub.className = "lgchips"; sub.innerHTML = "";
+  const chip = (t, c) => { const e = document.createElement("span"); if (c) e.className = c; e.textContent = t; sub.appendChild(e); };
+  if (a.archived) chip("보관됨", "x");
+  const brs = [...(athleteBr[a.id] || [])].map(BN).join("·"); if (brs) chip(brs, "b");
+  chip([a.team, a.by ? ageText(a) : ""].filter(Boolean).join(" · "));
+  chip(`${PLAN[a.plan]} · ${won(a.price)}`);
   $("summary").innerHTML = "";
   const box = $("list");
   if (!ledgerLessons) { box.innerHTML = `${SKEL()}`; return; }
   const s = status(a); const ls = ledgerLessons.slice().sort(sortL); const map = rounds(a, ls); const today = todayIso();
-  let top = "";
-  if (a.plan === "pass") top = `<div><div class="hint">남은 회차</div><div class="big num" style="color:var(--${s.left <= 0 ? "danger" : s.left === 1 ? "warn" : "ok"})">${s.left}<span style="font-size:15px;color:var(--muted)"> / ${s.total}</span></div><div class="pbar ${s.left <= 0 ? "bad" : s.left === 1 ? "warn" : ""}" role="progressbar" aria-label="남은 회차" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${Math.max(0, s.left)}"><i style="width:${s.total ? Math.max(0, Math.min(100, s.left / s.total * 100)) : 0}%"></i></div></div>`;
-  if (a.plan === "monthly") top = `<div><div class="hint">이번 달 진행</div><div class="big num">${s.n}회 <span style="font-size:15px;color:var(--muted)">· ${won(s.n * a.price)}</span></div>${s.open.length ? `<div class="hint" style="color:var(--danger)">미정산: ${s.open.map(m => Number(m.slice(5)) + "월").join(", ")}</div>` : ""}</div>`;
-  if (a.plan === "visit") top = `<div><div class="hint">미결제</div><div class="big num" style="color:var(--${s.unpaid ? "danger" : "ok"})">${s.unpaid}건</div></div>`;
+  // 상태 카드: 넉넉하면 파랑, 2회 이하 주황, 0회 이하·미정산 빨강
+  let tone = "blue", ring = null, big = "", unit = "", lbl = "", line = "", need = false;
+  if (a.plan === "pass") {
+    const lastL = ls.filter(l => l.date <= today && charged(l.att[a.id])).pop();
+    tone = s.left <= 0 ? "red" : s.left <= 2 ? "orange" : "blue"; need = s.left <= 0;
+    lbl = "남은 회차"; big = String(s.left); unit = `/ ${s.total}회`;
+    line = s.left < 0 ? `${-s.left}회 초과 · 재등록이 필요해요` : s.left === 0 ? "다 썼어요 · 재등록이 필요해요" : `${s.total - s.left}회 사용${lastL ? ` · 마지막 ${md(lastL.date)} 출석` : ""}`;
+    ring = { v: Math.max(0, s.left), t: s.total };
+  } else if (a.plan === "monthly") {
+    need = s.open.length > 0; tone = need ? "red" : "blue";
+    lbl = "이번 달 진행"; big = `${s.n}`; unit = "회"; line = need ? `미정산 ${s.open.map(m => Number(m.slice(5)) + "월").join(", ")}` : `이번 달 ${won(s.n * a.price)}`;
+  } else {
+    need = s.unpaid > 0; tone = need ? "red" : "blue";
+    lbl = "미결제"; big = `${s.unpaid}`; unit = "건"; line = need ? "결제를 기록해 주세요" : "결제 완료";
+  }
+  const C = 2 * Math.PI * 36;
+  const hero = document.createElement("div"); hero.className = `lghero ${tone}`;
+  hero.innerHTML = `${ring ? `<div class="lgring" aria-hidden="true"><svg viewBox="0 0 86 86"><circle class="rt" cx="43" cy="43" r="36"/><circle class="rf" cx="43" cy="43" r="36" style="stroke-dasharray:${C};stroke-dashoffset:${C}"/></svg><em>${esc(big)}</em></div>` : ""}
+    <div class="ht"><span class="l">${lbl}</span><b><span class="bv">${esc(big)}</span><small>${unit}</small></b><span class="s">${esc(line)}</span>${need ? `<button type="button" class="pb">+ 결제 추가</button>` : ""}</div>`;
+  if (need) hero.querySelector(".pb").onclick = () => openPay(a);
   const TABS = [["pay", "결제 기록"], ["ms", "측정 기록"], ["info", "선수 정보"]];
-  box.innerHTML = `<div class="sumbox"><div class="sumrow">${top}<span class="chip ${s.chip[0]}">${s.chip[1]}</span></div></div>
-    <div class="lgtabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-k="${k}" aria-selected="${ledgerTab === k}">${t}</button>`).join("")}</div>`;
+  box.innerHTML = "";
+  box.appendChild(hero);
+  box.insertAdjacentHTML("beforeend", `<div class="lgtabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-k="${k}" aria-selected="${ledgerTab === k}">${t}</button>`).join("")}</div>`);
   box.querySelectorAll(".lgtabs button").forEach(b => b.onclick = () => { ledgerTab = b.dataset.k; try { localStorage.setItem("solid.lgtab", ledgerTab); } catch (e) {} renderLedger(); });
+  // 효과: 원이 그려지고 숫자가 총 회차에서 남은 회차로 (같은 선수·같은 값이면 다시 안 함)
+  const fxKey = `${a.id}|${big}|${ring ? ring.t : ""}`, rf = hero.querySelector(".rf");
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const target = ring ? C * (1 - (ring.t ? Math.min(1, ring.v / ring.t) : 0)) : 0;
+  if (ring && !reduce && lgFxKey !== fxKey) {
+    const from = lgFxPrev && lgFxPrev.id === a.id ? lgFxPrev : { v: ring.t, off: 0 };
+    rf.style.strokeDashoffset = from.off;
+    requestAnimationFrame(() => requestAnimationFrame(() => { rf.classList.add("go"); rf.style.strokeDashoffset = target; }));
+    const bv = hero.querySelector(".bv"), em = hero.querySelector(".lgring em"), t0 = performance.now(), v0 = from.v, v1 = Number(big);
+    const step = now => { const k = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - k, 3), v = Math.round(v0 + (v1 - v0) * e); bv.textContent = em.textContent = v; if (k < 1 && bv.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  } else if (rf) rf.style.strokeDashoffset = target;
+  lgFxKey = fxKey; lgFxPrev = ring ? { id: a.id, v: Number(big), off: target } : null;
   if (ledgerTab === "info") return renderInfo(a, box);
   if (ledgerTab === "ms") return renderMs(a, box);
-  const addP = document.createElement("button"); addP.type = "button"; addP.className = "tabadd"; addP.textContent = "+ 결제 추가";
-  addP.onclick = () => openPay(a); box.appendChild(addP);
+  if (!need) { const addP = document.createElement("button"); addP.type = "button"; addP.className = "lgadd"; addP.textContent = "+ 결제 추가"; addP.onclick = () => openPay(a); box.appendChild(addP); }
 
   const rows = [...ls.map(l => ({ t: "l", date: l.date, k: toMin(l.start), l })), ...paysOf(a).map(p => ({ t: "p", date: p.date, k: -1, p }))]
     .sort((x, y) => y.date.localeCompare(x.date) || y.k - x.k); // 최신 순
-  const lg = document.createElement("div"); lg.className = "ledger";
-  lg.innerHTML = `<div class="lh"><span>날짜</span><span>내용</span><span>회차</span></div>`;
-  if (!rows.length) lg.innerHTML += `<div class="monthbar" style="text-align:center;padding:20px">아직 기록이 없어요</div>`;
+  const lg = document.createElement("div"); lg.className = "ledger lgtl";
+  if (!rows.length) lg.innerHTML = `<div class="hint" style="text-align:center;padding:20px">아직 기록이 없어요</div>`;
   let lastM = "";
+  // 앞으로 예정된 수업은 접어두기 (눌러서 펼침)
+  const futN = rows.filter(r => r.t === "l" && r.date > today).length;
+  if (futN) {
+    const fb = document.createElement("button"); fb.type = "button"; fb.className = "lgfut"; fb.setAttribute("aria-expanded", lgFutOpen);
+    fb.innerHTML = `<span>앞으로 예정 ${futN}개</span><b>${lgFutOpen ? "접기 ▴" : "펼치기 ▾"}</b>`;
+    fb.onclick = () => { lgFutOpen = !lgFutOpen; lgFxKey = lgFxKey; renderLedger(); };
+    lg.appendChild(fb);
+  }
   rows.forEach(r => {
+    if (!lgFutOpen && r.t === "l" && r.date > today) return;
     const m = r.date.slice(0, 7);
     if (m !== lastM) { lastM = m; const mb = document.createElement("div"); mb.className = "monthbar"; mb.textContent = `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`; lg.appendChild(mb); }
     const b = document.createElement("button"); b.type = "button";
     if (r.t === "p") {
-      const p = r.p; b.className = "lr pay";
-      b.innerHTML = `<span class="d">${md(p.date)}<small>${dow(p.date)}</small></span><span class="c"><b>${payLabel(p)}</b><span>${p.kind === "carry" ? `${p.used + 1}회차부터 앱에서 기록` : `${p.method} · ${won(p.price + p.vat)}${p.vat ? " (부가세 포함)" : ""}`}${p.memo ? " · " + esc(p.memo) : ""}</span></span><span class="rn">${p.kind === "carry" ? "이월" : "결제"}</span>`;
+      const p = r.p; b.className = "lgpay";
+      const u = map.use && map.use[p.id];
+      b.innerHTML = `<span class="ic" aria-hidden="true">₩</span><span class="tx"><b>${payLabel(p)}</b><span>${md(p.date)} ${dow(p.date)} · ${p.kind === "carry" ? `${p.used + 1}회차부터 앱에서 기록` : `${p.method} · ${won(p.price + p.vat)}${p.vat ? " (부가세 포함)" : ""}`}${p.memo ? " · " + esc(p.memo) : ""}</span></span><span class="pg">${u != null ? `${u}/${p.count} 사용` : p.kind === "carry" ? "이월" : "결제"}</span>`;
       b.onclick = () => openPay(a, p);
     } else {
       const l = r.l, x = l.att[a.id], future = l.date > today;
       const label = x && x.by ? `${esc(AN(x.by))} 출석 · 이 회차권 사용` : x && x.ct ? `출석 · ${esc(AN(x.ct))} 회차` : x ? (x.s === "prev" ? "출석 · 이전 결제분" : ST[x.s]) + (x.s === "same" ? (x.deduct ? " (차감)" : " (미차감)") : "") : future ? "예정" : "미체크";
-      b.className = "lr" + (future ? " future" : "") + (x && !charged(x) ? " muted" : "");
+      const st = future ? "fut" : !x ? "unc" : x.s;
+      b.className = `lgti ${st}` + (x && !charged(x) ? " muted" : "");
       const rn = map[l.id] || (x && x.s === "prev" ? "이전" : x && x.ct ? `${esc(AN(x.ct))} 회차` : "");
-      b.innerHTML = `<span class="d">${md(l.date)}<small>${dow(l.date)}</small></span>
-        <span class="c"><b style="${!x && !future ? "color:var(--warn)" : x && x.s === "same" ? "color:var(--danger)" : ""}">${label}</b><span>${l.branch !== curBranch ? `<b style="color:var(--accent);font-weight:600">${esc(BN(l.branch))}</b> · ` : ""}${l.start} · ${LABEL[l.type]} · ${esc(TN(l.trainer))}${x && x.memo ? " · " + esc(x.memo) : ""}</span></span>
-        <span class="rn" style="${rn === "초과" ? "color:var(--danger)" : ""}">${rn}</span>`;
+      b.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="tx"><b>${label}</b><span>${md(l.date)} ${dow(l.date)} · ${l.branch !== curBranch ? `<em>${esc(BN(l.branch))}</em> · ` : ""}${l.start} ${LABEL[l.type]} · ${esc(TN(l.trainer))}${x && x.memo ? " · " + esc(x.memo) : ""}</span></span>
+        ${st === "unc" ? `<span class="ckb">체크하기 ›</span>` : rn ? `<span class="bd${rn === "초과" ? " x" : /회차$/.test(rn) && !x?.ct ? " n" : ""}">${rn}</span>` : ""}`;
       const who = x && x.by ? A(x.by) : a, lx = x && x.by ? { ...l, ids: [x.by], att: { [x.by]: { s: "present", deduct: true, memo: x.memo, ct: a.id } } } : l;
       if (!future) b.onclick = () => !who ? toast("수업한 선수를 찾을 수 없어요") : canEdit(l) ? openAtt(who, lx) : toast(`${TN(l.trainer)}의 수업이라 출석은 담당 트레이너가 기록해요.`);
+      else b.disabled = true;
     }
     lg.appendChild(b);
   });
   box.appendChild(lg);
   box.insertAdjacentHTML("beforeend", `<p class="hint" style="margin:0">수업 줄을 누르면 출석·취소를 기록하고, 결제 줄을 누르면 수정할 수 있어요.</p>`);
 }
+let lgFxKey = "", lgFxPrev = null, lgFutOpen = false;
 
 /* ---------- 장부 탭: 선수 정보 ---------- */
 let ledgerTab = "pay", ledgerMs = [];
