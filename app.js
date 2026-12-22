@@ -1778,11 +1778,11 @@ function openSal(list) {
   if (layer() !== "sal" && layer() !== "sald") history.pushState({ layer: "sal" }, "");
   lvOpen = false; lvWho = null;
   mgrOpen = false; mgrDetail = null; donutState = null;
-  salOpen = true; salList = list; salWho = list ? null : me.id;
+  salOpen = true; salList = list; salWho = list ? null : me.id; salFilter = "all";
   const n = new Date(); salMonth = salMonth || new Date(n.getFullYear(), n.getMonth(), 1);
   render(); window.scrollTo(0, 0);
 }
-function openSalWho(tid) { history.pushState({ layer: "sald" }, ""); salWho = tid; render(); window.scrollTo(0, 0); }
+function openSalWho(tid) { history.pushState({ layer: "sald" }, ""); salWho = tid; salFilter = "all"; render(); window.scrollTo(0, 0); }
 function salShift(n) { salMonth = new Date(salMonth.getFullYear(), salMonth.getMonth() + n, 1); salData = null; salShowAll = false; render(); }
 $("salBtn").onclick = () => openSal(false);
 $("salAllBtn").onclick = () => openSal(true);
@@ -1980,13 +1980,16 @@ function renderSalOne(box, d, t, mStart) {
   }
   if (st) { const fm = st.from_month.slice(0, 7).split("-"); const h = document.createElement("div"); h.className = "hint"; h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정으로 계산했어요 · 개인·그룹 1명당 ${won(st.per_head || 0)} · 공제 ${c.dedLabel}`; if (inst) h.textContent = `${fm[0]}년 ${Number(fm[1])}월부터 적용된 설정 · 수업 1회당 ${won(st.per_lesson)} · 공제 ${c.dedLabel}`; box.appendChild(h); }
   // 수업 + 등록을 날짜순 한 목록으로
-  const items = [...lessons.map(l => ({ k: "l", date: l.date, t: String(l.start_time).slice(0, 5), l })), ...regs.map(r => ({ k: "r", date: r.date, t: "99", r }))].sort((a, b) => b.date.localeCompare(a.date) || b.t.localeCompare(a.t)); // 최신순
+  const items = [...(salFilter !== "r" ? lessons.map(l => ({ k: "l", date: l.date, t: String(l.start_time).slice(0, 5), l })) : []), ...(salFilter !== "l" ? regs.map(r => ({ k: "r", date: r.date, t: "99", r })) : [])].sort((a, b) => b.date.localeCompare(a.date) || b.t.localeCompare(a.t)); // 최신순
   { const td = todayIso(), past = items.filter(i => i.date <= td), fut = items.filter(i => i.date > td).reverse(); items.length = 0; items.push(...past, ...(fut.length ? [{ k: "h", n: fut.length }] : []), ...fut); } // 지난 수업 최신순 → 앞으로 예정은 아래
   const sec = document.createElement("div"); sec.className = "ssec";
-  sec.innerHTML = `<span>수업 ${lessons.length}개${regs.length ? ` · 등록 ${regs.length}건` : ""}</span>${items.length > 8 ? `<button type="button" class="linkbtn" id="salAll">${salShowAll ? "접기" : "전체 보기 ›"}</button>` : ""}`;
+  // 전체 / 수업 / 등록 골라 보기 (filter chips)
+  const FC = [["all", "전체", lessons.length + regs.length], ["l", "수업", lessons.length], ["r", "등록", regs.length]];
+  sec.innerHTML = `<div class="sfc" role="group" aria-label="목록 골라 보기">${FC.map(([k, n, c]) => `<button type="button" data-f="${k}" aria-pressed="${salFilter === k}">${n} <b>${c}</b></button>`).join("")}</div>${items.length > 8 ? `<button type="button" class="linkbtn" id="salAll">${salShowAll ? "접기" : "전체 보기 ›"}</button>` : ""}`;
+  sec.querySelectorAll(".sfc button").forEach(b => b.onclick = () => { if (salFilter === b.dataset.f) return; salFilter = b.dataset.f; salShowAll = false; render(); });
   box.appendChild(sec);
   const ll = document.createElement("div"); ll.className = "slist";
-  if (!items.length) ll.innerHTML = `<div class="hint" style="padding:10px 0">이 달 수업이 없어요.</div>`;
+  if (!items.length) ll.innerHTML = `<div class="hint" style="padding:10px 0">${salFilter === "r" ? "이 달 등록 기록이 없어요." : "이 달 수업이 없어요."}</div>`;
   (salShowAll ? items : items.slice(0, 8)).forEach(it => {
     if (it.k === "h") { const h = document.createElement("div"); h.className = "sfut"; h.textContent = `앞으로 예정 ${it.n}개`; ll.appendChild(h); return; }
     const el = document.createElement(it.k === "r" && can ? "button" : "div"); if (el.tagName === "BUTTON") el.type = "button";
@@ -2009,7 +2012,7 @@ function renderSalOne(box, d, t, mStart) {
   box.appendChild(ll);
   if ($("salAll")) $("salAll").onclick = () => { salShowAll = !salShowAll; render(); };
 }
-let salShowAll = false;
+let salShowAll = false, salFilter = "all";
 /* 급여 설정 창 */
 let ssT = null, ssRow = null, ssD = "none";
 function setSsDed(k) {
