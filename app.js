@@ -2381,11 +2381,122 @@ $("expBtn").onclick = () => {
   $("expPay").checked = false; // 급여·연차는 매번 꺼진 채로 시작
   $("expErr").textContent = ""; show($("expSheet"));
 };
+/* ---------- 엑셀 꾸미기 (xlsx-js-style) ---------- */
+const XC = { blue: "1F5FD6", navy: "13213A", mu: "5D6B84", line: "DCE3EC", stripe: "F6F8FC", sub: "E8F0FF", tot: "D6E2F7", ok: "067647", red: "C4320A", or: "B54708", orBg: "FEF3DC", pur: "6A43D6" };
+const XF = (o = {}) => ({ name: "맑은 고딕", sz: 10, color: { rgb: XC.navy }, ...o });
+const XB = c => ({ top: { style: "thin", color: { rgb: c || XC.line } }, bottom: { style: "thin", color: { rgb: c || XC.line } }, left: { style: "thin", color: { rgb: c || XC.line } }, right: { style: "thin", color: { rgb: c || XC.line } } });
+const X_MONEY = /금액|합계|기본급|단가|수당|인센티브|공제|실수령|카드|계좌이체|현금|부가세|가격/;
+const X_DAYS = /^(기본|포상|총|연차 사용|시간차 사용|남음\(일\)|사용\(일\))$/;
+function xStyle(ws0, o) {
+  const raw = XLSX.utils.sheet_to_json(ws0, { header: 1, raw: true, defval: null, blankrows: true });
+  const merges0 = ws0["!merges"] || [], OFF = 3;
+  const ncol = Math.max(1, ...raw.map(r => r.length), (o.widths || []).length);
+  const aoa = [[`솔리드 피지컬 트레이닝 · ${o.name}`], [o.sub], [], ...raw];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const enc = (r, c) => XLSX.utils.encode_cell({ r, c });
+  const cell = (r, c) => { const k = enc(r, c); return ws[k] || (ws[k] = { t: "s", v: "" }); };
+  const setS = (r, c, st) => { const x = cell(r, c); x.s = { ...(x.s || {}), ...st }; };
+  const val = (r, c) => (aoa[r] || [])[c];
+  // 기본 글꼴
+  for (let r = 0; r < aoa.length; r++) for (let c = 0; c < (aoa[r] || []).length; c++) if (val(r, c) != null) setS(r, c, { font: XF(), alignment: { vertical: "center" } });
+  // 제목
+  setS(0, 0, { font: XF({ sz: 15, bold: true }) }); setS(1, 0, { font: XF({ sz: 10, color: { rgb: XC.mu } }) });
+  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(0, ncol - 1) } }, { s: { r: 1, c: 0 }, e: { r: 1, c: Math.max(0, ncol - 1) } }, ...merges0.map(m => ({ s: { r: m.s.r + OFF, c: m.s.c }, e: { r: m.e.r + OFF, c: m.e.c } }))];
+  const rows = [{ hpt: 28 }, { hpt: 18 }, { hpt: 8 }];
+  const H = (o.headers || []).map(r => r + OFF), S = (o.sections || []).map(r => r + OFF), N = (o.notes || []).map(r => r + OFF);
+  const wide = r => merges.push({ s: { r, c: 0 }, e: { r, c: Math.max(0, ncol - 1) } });
+  N.forEach(r => { setS(r, 0, { font: XF({ italic: true, color: { rgb: XC.mu } }) }); wide(r); });
+  S.forEach(r => { setS(r, 0, { font: XF({ sz: 12, bold: true }) }); rows[r] = { hpt: 22 }; wide(r); });
+  let filterRef = null;
+  // 표: 머리줄부터 빈 줄 또는 다음 머리줄 전까지
+  H.forEach((h, hi) => {
+    const cols = []; for (let c = 0; c < ncol; c++) if (val(h, c) != null && val(h, c) !== "") cols.push(c);
+    if (!cols.length) return;
+    rows[h] = { hpt: 24 };
+    cols.forEach(c => setS(h, c, { fill: { fgColor: { rgb: XC.blue } }, font: XF({ bold: true, color: { rgb: "FFFFFF" } }), alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: XB(XC.blue) }));
+    // 묶음 시트(지점별): 트레이너 이름·요약 줄
+    if (o.blocks) cols.forEach(c => { if (val(h - 2, c) != null) setS(h - 2, c, { font: XF({ sz: 12, bold: true }), fill: { fgColor: { rgb: XC.sub } } }); if (val(h - 1, c) != null) setS(h - 1, c, { font: XF({ color: { rgb: XC.mu } }) }); });
+    const fmt = {}; cols.forEach(c => { const t = String(val(h, c)); fmt[c] = X_DAYS.test(t) ? "days" : X_MONEY.test(t) ? "money" : "num"; });
+    const end = Math.min(aoa.length, H[hi + 1] != null ? H[hi + 1] : aoa.length);
+    const span = o.blocks ? null : [cols[0], cols[cols.length - 1]];
+    let r = h + 1, k = 0, last = h;
+    for (; r < end; r++) {
+      const row = aoa[r] || [], filled = row.map((v, c) => v != null && v !== "" ? c : -1).filter(c => c >= 0);
+      if (!filled.length || S.includes(r) || N.includes(r)) continue;
+      last = r;
+      const first = row[filled[0]];
+      const isTotal = typeof first === "string" && /합계/.test(first) && !o.blocks;
+      const isSub = !isTotal && filled.length === 1 && typeof first === "string" && first.includes("·") && !o.blocks;
+      const grand = isTotal && /^(합계|.*전체 합계)$/.test(first);
+      const hasIn = b => { for (let c = b; c < b + 6; c++) if (val(r, c) != null && val(r, c) !== "") return true; return false; };
+      const cc = o.blocks ? cols.filter(c => hasIn(c - (c % 7))) : (() => { const a = []; for (let c = span[0]; c <= span[1]; c++) a.push(c); return a; })();
+      cc.forEach(c => {
+        const v = val(r, c), st = { border: XB() };
+        if (isSub) Object.assign(st, { fill: { fgColor: { rgb: XC.sub } }, font: XF({ bold: true }) });
+        else if (grand) Object.assign(st, { fill: { fgColor: { rgb: XC.navy } }, font: XF({ bold: true, color: { rgb: "FFFFFF" } }) });
+        else if (isTotal) Object.assign(st, { fill: { fgColor: { rgb: XC.tot } }, font: XF({ bold: true }) });
+        else if (k % 2) st.fill = { fgColor: { rgb: XC.stripe } };
+        if (typeof v === "number") {
+          const f = fmt[c] || "num";
+          st.numFmt = f === "money" ? '#,##0"원"' : f === "days" ? (Number.isInteger(v) ? '0"일"' : '0.0#"일"') : "#,##0";
+          st.alignment = { horizontal: "right", vertical: "center" };
+        } else if (typeof v === "string" && !isSub && !isTotal) {
+          const fc = /^(출석|이전 결제분)/.test(v) ? XC.ok : /^당일취소/.test(v) ? XC.red : /^(사전취소|급여 설정 없음|계약 없음|보관|퇴사)/.test(v) ? XC.mu : /^(초과|재등록이 필요)/.test(v) ? XC.red : /^(신규|연차)$/.test(v) ? XC.blue : /^(재등록|시간차|포상)$/.test(v) ? XC.pur : null;
+          if (/^미체크/.test(v)) Object.assign(st, { fill: { fgColor: { rgb: XC.orBg } }, font: XF({ bold: true, color: { rgb: XC.or } }) });
+          else if (fc) st.font = XF({ bold: fc !== XC.mu, color: { rgb: fc } });
+        }
+        setS(r, c, st);
+      });
+      if (isSub) merges.push({ s: { r, c: span[0] }, e: { r, c: span[1] } });
+      if (isTotal) { let e = filled[0]; while (e + 1 <= span[1] && (val(r, e + 1) == null || val(r, e + 1) === "")) e++; if (e > filled[0] && e < span[1]) merges.push({ s: { r, c: filled[0] }, e: { r, c: e } }); }
+      if (!isSub && !isTotal) k++;
+    }
+    if (o.filter && hi === 0 && span) filterRef = `${enc(h, span[0])}:${enc(last, span[1])}`;
+  });
+  // 요약: 항목-값 줄
+  if (o.kv) {
+    let money = false;
+    for (let r = OFF; r < aoa.length; r++) {
+      const row = aoa[r] || [], f = row.filter(v => v != null && v !== "");
+      if (H.includes(r) || H.some(h => r > h)) break;
+      if (f.length === 1 && typeof row[0] === "string") { if (r === OFF && o.skipFirst) { setS(r, 0, { font: XF({ sz: 12, bold: true }) }); continue; } money = /결제/.test(row[0]); setS(r, 0, { font: XF({ sz: 12, bold: true, color: { rgb: XC.blue } }), border: { bottom: { style: "medium", color: { rgb: XC.blue } } } }); setS(r, 1, { border: { bottom: { style: "medium", color: { rgb: XC.blue } } } }); rows[r] = { hpt: 22 }; continue; }
+      if (f.length === 2) {
+        const tot = /^합계$/.test(row[0]);
+        setS(r, 0, { font: XF({ color: { rgb: tot ? XC.navy : XC.mu }, bold: tot }), border: XB(), fill: tot ? { fgColor: { rgb: XC.tot } } : undefined });
+        setS(r, 1, { font: XF({ bold: true }), border: XB(), alignment: { horizontal: "right" }, numFmt: typeof row[1] === "number" ? (money ? '#,##0"원"' : '#,##0') : undefined, fill: tot ? { fgColor: { rgb: XC.tot } } : undefined });
+      }
+    }
+  }
+  ws["!merges"] = merges; ws["!rows"] = rows;
+  ws["!cols"] = o.widths ? o.widths.map(w => ({ wch: w })) : ws0["!cols"];
+  if (filterRef) ws["!autofilter"] = { ref: filterRef };
+  return { ws, meta: { freeze: o.freeze && H.length ? H[0] + 1 : 0, tab: o.tab || null } };
+}
+// 파일로 저장: 머리줄 고정·시트 탭 색은 xlsx 안의 글을 직접 고쳐서 넣음
+function xWrite(wb, meta, filename) {
+  const out = XLSX.write(wb, { type: "array", bookType: "xlsx", compression: true });
+  let data = out;
+  try {
+    const CFB = XLSX.CFB, z = CFB.read(new Uint8Array(out), { type: "array" });
+    meta.forEach((m, i) => {
+      if (!m.freeze && !m.tab) return;
+      const f = CFB.find(z, `/xl/worksheets/sheet${i + 1}.xml`); if (!f) return;
+      let x = new TextDecoder().decode(f.content);
+      if (m.freeze) x = x.replace(/<sheetView workbookViewId="0"[^>]*\/>/, `<sheetView workbookViewId="0"><pane ySplit="${m.freeze}" topLeftCell="A${m.freeze + 1}" activePane="bottomLeft" state="frozen"/></sheetView>`);
+      if (m.tab) x = x.replace(/<dimension/, `<sheetPr><tabColor rgb="FF${m.tab}"/></sheetPr><dimension`);
+      f.content = new TextEncoder().encode(x); f.size = f.content.length;
+    });
+    data = CFB.write(z, { fileType: "zip", type: "array", compression: true });
+  } catch (e) { data = out; }
+  const url = URL.createObjectURL(new Blob([data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 let xlsxReady = null;
 function loadXlsx() {
   if (window.XLSX) return Promise.resolve();
   return xlsxReady ||= new Promise((ok, no) => {
-    const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js";
     sc.onload = ok; sc.onerror = () => { xlsxReady = null; no(new Error("엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해주세요.")); };
     document.head.appendChild(sc);
   });
@@ -2486,15 +2597,16 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
       monthAoa.push(["합계", ...tot]);
     }
     const sum = [
-      ["솔리드 피지컬 트레이닝 데이터"], ["기간", `${from} ~ ${to}`], ["지점", one ? BN(expScope) : "전 지점"], ["만든 날", todayIso()], [],
+      ["기간", `${from} ~ ${to}`], ["지점", one ? BN(expScope) : "전 지점"], ["만든 날", todayIso()], [],
       ["결제 합계 (받은 금액)"], ...["카드", "계좌이체", "현금"].map(m => [m, byMethod[m] || 0]), ["합계", Object.values(byMethod).reduce((a, b) => a + b, 0)], [],
       ["출석 현황 (개인·그룹)"], ["출석", cP], ["출석 (이전 결제분)", cPv], ["당일취소", cS], ["  그중 차감", cSd], ["사전취소", cPr], ["미체크", cU], ["수업 수", ls.length],
       ...monthAoa,
     ];
     const wb = XLSX.utils.book_new();
-    const add = (name, ws, widths) => { if (widths) ws["!cols"] = widths.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
-    add("요약", XLSX.utils.aoa_to_sheet(sum), [22, 24, 9, 9, 9, 9, 11, 11, 11, 12, 6, 7]);
-    add("수업·출석", XLSX.utils.aoa_to_sheet(lessonAoa.length > 1 ? lessonAoa : [["안내"], ["이 기간 수업이 없어요"]]), [14, 11, 5, 10, 7, 7, 6, 18, 9, 6, 24]);
+    const META = [], subTitle = `${from} ~ ${to} · ${one ? BN(expScope) : "전 지점"} · ${todayIso()} 만듦`;
+    const add = (name, ws, widths, o = {}) => { const r = xStyle(ws, { name, sub: subTitle, widths, ...o }); META.push(r.meta); XLSX.utils.book_append_sheet(wb, r.ws, name); };
+    add("요약", XLSX.utils.aoa_to_sheet(sum), [24, 16, 9, 9, 9, 9, 13, 13, 13, 14, 7, 8], { kv: true, tab: "1F5FD6", headers: (() => { const i = sum.findIndex(r => r && r[0] === "월" && r[1] === "수업 수"); return i >= 0 ? [i] : []; })() });
+    add("수업·출석", XLSX.utils.aoa_to_sheet(lessonAoa.length > 1 ? lessonAoa : [["안내"], ["이 기간 수업이 없어요"]]), [14, 11, 5, 10, 7, 7, 6, 18, 14, 6, 24], { headers: [0], freeze: true, filter: true, tab: "1F5FD6" });
     // 지점별 시트: 트레이너마다 칸 묶음을 옆으로 나란히
     const SW = 6, BH = ["날짜", "시작", "종류", "선수/학교", "상태", "메모"];
     const byT = new Map();
@@ -2545,8 +2657,8 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
       ws["!merges"] = merges; ws["!cols"] = cols.map(w => ({ wch: w }));
       return ws;
     };
-    sheets.forEach((list, name) => { if (list.length) add(name, blockSheet(list)); });
-    add("결제", XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ 안내: "이 기간 결제가 없어요" }]), [11, 10, 10, 9, 6, 9, 14, 9, 12, 9, 24]);
+    sheets.forEach((list, name) => { if (list.length) add(name, blockSheet(list), null, { headers: [2], blocks: true, freeze: true, tab: "0E9384" }); });
+    add("결제", XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ 안내: "이 기간 결제가 없어요" }]), [11, 10, 10, 10, 12, 9, 14, 12, 13, 9, 24], { headers: [0], freeze: true, filter: true, tab: "067647" });
     if (withPay) {
       const POSN = t => t.position === "ceo" ? "대표" : t.position === "instructor" ? "강사" : (homeBranch(t) && isMgr(t, homeBranch(t))) ? "지점 관리자" : "정직원";
       const TB = t => t.position === "ceo" ? "전 지점" : BN(homeBranch(t)) || "";
@@ -2559,7 +2671,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
           RG.push([r.date, TB(t), t.name, r.kind === "new" ? "신규" : "재등록", r.athlete || "", r.amount, st ? `${pct}%` : "설정 없음", v, r.memo || ""]); });
         RG.push([`${t.name} · 신규 ${mine.filter(r => r.kind === "new").length}건 · 재등록 ${mine.filter(r => r.kind === "re").length}건 · 인센티브 ${inc.toLocaleString("ko-KR")}원`], []);
       });
-      add("등록 내역", XLSX.utils.aoa_to_sheet(RG.length > 1 ? RG : [["안내"], ["이 기간 등록 내역이 없어요"]]), [11, 9, 9, 7, 12, 12, 10, 11, 20]);
+      add("등록 내역", XLSX.utils.aoa_to_sheet(RG.length > 1 ? RG : [["안내"], ["이 기간 등록 내역이 없어요"]]), [11, 9, 9, 7, 12, 13, 10, 12, 20], { headers: [0], freeze: true, filter: true, tab: "6A43D6" });
       // 급여: 한 사람 × 한 달
       const SH = ["월", "지점", "트레이너", "직급", "기본급", "개인·그룹 인원 (강사: 수업 수)", "인원 단가 (강사: 수업 단가)", "인원 수당 (강사: 수업 수당)", "단체 수업", "단체 단가", "단체 수당", "신규 인센티브", "재등록 인센티브", "세전 합계", "공제", "실수령", "미체크"];
       const SA = [["급여는 달 단위로 계산해요. 기간이 달 중간에서 끝나도 그 달 전체 기준이에요. 미체크 수업은 급여에서 빠져요."], [], SH];
@@ -2580,7 +2692,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
         bySum.forEach((o, b) => { SA.push([`${k} ${b} 합계`, "", "", "", "", "", "", "", "", "", "", "", "", o[0], o[1], o[2]]); g = g.map((v, i) => v + o[i]); });
         SA.push([`${k} 전체 합계`, "", "", "", "", "", "", "", "", "", "", "", "", g[0], g[1], g[2]], []);
       });
-      add("급여", XLSX.utils.aoa_to_sheet(SA.length > 3 ? SA : [["안내"], ["볼 수 있는 급여 정보가 없어요"]]), [9, 9, 9, 10, 11, 12, 12, 12, 8, 9, 11, 11, 11, 12, 10, 12, 7]);
+      add("급여", XLSX.utils.aoa_to_sheet(SA.length > 3 ? SA : [["안내"], ["볼 수 있는 급여 정보가 없어요"]]), [9, 9, 9, 10, 12, 14, 14, 14, 8, 10, 11, 12, 12, 13, 11, 13, 7], { headers: SA.length > 3 ? [2] : [0], notes: [0], freeze: true, filter: true, tab: "6A43D6" });
       // 연차: 위 = 남은 연차(오늘 기준), 아래 = 고른 기간 사용 내역
       const D = m => Math.round(m / DAYMIN * 100) / 100;
       const LV = [[`남은 연차 (${todayIso()} 기준)`], ["지점", "트레이너", "직급", "계약 시작", "지금 기간", "기본", "포상", "총", "연차 사용", "시간차 사용", "남음(일)", "남음(시간)"]];
@@ -2591,6 +2703,7 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
         const uA = c.inP.filter(l => l.kind === "annual").reduce((a, l) => a + l.minutes, 0), uH = c.inP.filter(l => l.kind === "hour").reduce((a, l) => a + l.minutes, 0);
         LV.push([TB(t), t.name, POSN(t), cs[cs.length - 1].start_month.slice(0, 7), `${per.from} ~ ${per.to}`, D(c.base), D(c.bonus), D(c.total), D(uA), D(uH), D(c.left), lvHM(Math.max(0, c.left))]);
       });
+      const lvH2 = LV.length + 2;
       LV.push([], [`사용 내역 (${from} ~ ${to})`], ["트레이너", "구분", "시작일", "종료일", "요일", "사용(일)", "사용(시간)", "사유 · 시간대", "입력한 사람"]);
       let anyLog = false;
       scopeT.forEach(t => {
@@ -2601,17 +2714,17 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
         LV.push([`${t.name} · 연차 ${sm("annual")}일 · 시간차 ${sm("hour")}일 · 포상 ${sm("bonus")}일`], []);
       });
       if (!anyLog) LV.push(["이 기간 사용 기록이 없어요"]);
-      add("연차", XLSX.utils.aoa_to_sheet(LV), [10, 10, 10, 10, 24, 8, 8, 8, 10, 11, 9, 12]);
+      add("연차", XLSX.utils.aoa_to_sheet(LV), [10, 10, 10, 11, 24, 9, 10, 14, 12, 11, 10, 12], { headers: [1, lvH2], sections: [0, lvH2 - 1], freeze: true, tab: "6A43D6" });
     }
     const ckRows = cks.slice().sort((a, b) => tCmp(a.trainer_id, b.trainer_id) || a.trainer_id - b.trainer_id || a.work_date.localeCompare(b.work_date)).map(c => ({ 날짜: c.work_date, 요일: dow(c.work_date), 지점: BN(c.branch_id), 트레이너: TN(c.trainer_id), 출근시간: hm(c.checked_at), 관리자수정: c.edited_by ? "예" : "" }));
-    add("출근 기록", XLSX.utils.json_to_sheet(ckRows.length ? ckRows : [{ 안내: "이 기간 출근 기록이 없어요" }]), [11, 5, 10, 14, 9, 9]);
+    add("출근 기록", XLSX.utils.json_to_sheet(ckRows.length ? ckRows : [{ 안내: "이 기간 출근 기록이 없어요" }]), [11, 5, 10, 14, 9, 9], { headers: [0], freeze: true, filter: true, tab: "5D6B84" });
     const msAll = await fetchAll("measurements", "*", q => q.gte("measured_on", from).lte("measured_on", to).order("measured_on"));
     const poolIds = new Set(pool.map(a => a.id));
     const msRows = msAll.filter(m => poolIds.has(m.athlete_id)).map(m => { const a = A(m.athlete_id) || {}; return { 측정일: m.measured_on, 선수: a.name || "", 성별: a.gender ? GEN[a.gender] : "", "측정 당시 나이": m.age_at || "", "최대 속도(km/h)": Number(m.speed), 소속: a.team || "", 측정트레이너: TN(m.trainer_id), 메모: m.memo }; });
-    add("측정 기록", XLSX.utils.json_to_sheet(msRows.length ? msRows : [{ 안내: "이 기간 측정 기록이 없어요" }]), [11, 10, 5, 12, 14, 16, 14, 20]);
-    add("선수 목록", XLSX.utils.json_to_sheet(athRows.length ? athRows : [{ 안내: "선수가 없어요" }]), [10, 16, 6, 8, 16, 10, 10, 14]);
+    add("측정 기록", XLSX.utils.json_to_sheet(msRows.length ? msRows : [{ 안내: "이 기간 측정 기록이 없어요" }]), [11, 10, 5, 12, 14, 16, 14, 20], { headers: [0], freeze: true, filter: true, tab: "B54708" });
+    add("선수 목록", XLSX.utils.json_to_sheet(athRows.length ? athRows : [{ 안내: "선수가 없어요" }]), [10, 16, 6, 8, 16, 10, 10, 14], { headers: [0], freeze: true, filter: true, tab: "13213A" });
     const tag = one ? BN(expScope) : "전지점";
-    XLSX.writeFile(wb, `솔리드_${tag}_${from}_${to}.xlsx`);
+    xWrite(wb, META, `솔리드_${tag}_${from}_${to}.xlsx`);
     close(); toast("엑셀 파일을 받았어요. 다운로드 폴더를 확인해주세요.");
   } catch (err) { $("expErr").textContent = friendly(err); }
   finally { $("expGo").textContent = "엑셀 받기"; }
