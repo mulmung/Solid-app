@@ -773,3 +773,7 @@ main .wrap{min-width:0}
 @media (prefers-reduced-motion:reduce){.lgring .rf.go{transition:none}}
 .lgfut{display:flex;align-items:center;justify-content:space-between;margin:4px 0 2px;padding:10px 12px;border:0;border-radius:12px;background:var(--bg);color:var(--muted);font-size:13px;font-weight:700;cursor:pointer}
 .lgfut b{color:var(--accent);font-weight:700}
+/* 내보내기: 급여·연차 포함 체크 */
+.expchk{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer}
+.expchk input{width:20px;height:20px;margin-top:1px;flex:none;accent-color:var(--accent)}
+.expchk span{display:grid;gap:2px}.expchk b{font-size:14px}.expchk small{font-size:12px;color:var(--muted);line-height:1.45}

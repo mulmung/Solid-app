@@ -2378,6 +2378,7 @@ $("expBtn").onclick = () => {
   expRange("this"); expScope = list.some(b => b.id === curBranch) ? curBranch : list[0].id;
   $("expBranch").innerHTML = (isSuper() ? `<option value="all">전 지점</option>` : "") + list.map(b => `<option value="${b.id}">${esc(b.name)}${b.id === curBranch ? " (지금 지점)" : ""}</option>`).join("");
   $("expBranch").value = String(expScope);
+  $("expPay").checked = false; // 급여·연차는 매번 꺼진 채로 시작
   $("expErr").textContent = ""; show($("expSheet"));
 };
 let xlsxReady = null;
@@ -2446,14 +2447,53 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
     const pool = one ? athletes.filter(a => inBranch(athleteBr, a.id, expScope)) : athletes;
     const athRows = pool.slice().sort((x, y) => x.name.localeCompare(y.name, "ko")).map(a => ({
       이름: a.name, 소속: a.team, 나이: a.by ? ageOf(a.by) : "", 출생연도: a.by || "", 지점: [...(athleteBr[a.id] || [])].map(BN).join(", "), 결제방식: PLAN[a.plan], 회당단가: a.price, 현재상태: status(a).chip[1] }));
+    // ---- 급여 · 등록 내역 · 연차 (체크했을 때만) ----
+    const withPay = $("expPay").checked;
+    const months = []; { const [y0, m0] = from.split("-").map(Number), [y1, m1] = to.split("-").map(Number); for (let d = new Date(y0, m0 - 1, 1); d <= new Date(y1, m1 - 1, 1); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(iso(d)); }
+    const scopeT = trainers.filter(t => t.position === "ceo" ? !one : one ? homeBranch(t) === expScope : true).filter(t => t.active).sort((a, b) => tCmp(a.id, b.id));
+    const scopeIds = new Set(scopeT.map(t => t.id));
+    let payL = [], paySt = [], payRg = [], lvSt = [], lvLg = [];
+    if (withPay) {
+      const pf = months[0], [ly, lm] = months[months.length - 1].split("-").map(Number), pt = monthEnd(new Date(ly, lm - 1, 1));
+      const [a1, a2, a3, a4, a5] = await Promise.all([
+        sb.rpc("pay_lessons", { p_from: pf, p_to: pt, p_trainer: null }),
+        sb.from("pay_settings").select("*").order("from_month"),
+        sb.from("pay_regs").select("*").gte("date", pf).lte("date", pt).order("date"),
+        sb.from("leave_contracts").select("*").order("start_month"),
+        fetchAll("leave_logs", "*", q => q.order("date")),
+      ]);
+      const er = a1.error || a2.error || a3.error || a4.error; if (er) throw er;
+      payL = (a1.data || []).filter(r => scopeIds.has(r.trainer_id)); paySt = a2.data || []; payRg = (a3.data || []).filter(r => scopeIds.has(r.trainer_id));
+      lvSt = a4.data || []; lvLg = (a5 || []).filter(r => scopeIds.has(r.trainer_id));
+    }
+    const regsIn = payRg.filter(r => r.date >= from && r.date <= to);
+    // 요약: 두 달 이상이면 월별 표
+    const monthAoa = [];
+    if (months.length > 1) {
+      const H = ["월", "수업 수", "출석", "당일취소", "사전취소", "미체크", "카드", "계좌이체", "현금", "결제 합계", ...(withPay ? ["신규", "재등록"] : [])];
+      const tot = H.slice(1).map(() => 0);
+      monthAoa.push([], ["월별"], H);
+      months.forEach(m0 => {
+        const k = m0.slice(0, 7), mls = ls.filter(r => r.date.slice(0, 7) === k);
+        let p = 0, sd = 0, pr = 0, u = 0;
+        mls.forEach(r => { if (r.type === "team") return; (r.lesson_athletes || []).forEach(x => { if (!x.status) u++; else if (x.status === "present" || x.status === "prev") p++; else if (x.status === "prior") pr++; else sd++; }); });
+        const mp = ps.map(mapPay).filter(x => x.date.slice(0, 7) === k && x.kind !== "carry"), by = mth => mp.filter(x => x.method === mth).reduce((a, x) => a + x.price + x.vat, 0);
+        const card = by("카드"), bank = by("계좌이체"), cash = by("현금");
+        const mr = regsIn.filter(r => r.date.slice(0, 7) === k);
+        const row = [mls.length, p, sd, pr, u, card, bank, cash, card + bank + cash, ...(withPay ? [mr.filter(r => r.kind === "new").length, mr.filter(r => r.kind === "re").length] : [])];
+        row.forEach((v, i) => tot[i] += v); monthAoa.push([`${k.slice(0, 4)}년 ${Number(k.slice(5))}월`, ...row]);
+      });
+      monthAoa.push(["합계", ...tot]);
+    }
     const sum = [
       ["솔리드 피지컬 트레이닝 데이터"], ["기간", `${from} ~ ${to}`], ["지점", one ? BN(expScope) : "전 지점"], ["만든 날", todayIso()], [],
       ["결제 합계 (받은 금액)"], ...["카드", "계좌이체", "현금"].map(m => [m, byMethod[m] || 0]), ["합계", Object.values(byMethod).reduce((a, b) => a + b, 0)], [],
       ["출석 현황 (개인·그룹)"], ["출석", cP], ["출석 (이전 결제분)", cPv], ["당일취소", cS], ["  그중 차감", cSd], ["사전취소", cPr], ["미체크", cU], ["수업 수", ls.length],
+      ...monthAoa,
     ];
     const wb = XLSX.utils.book_new();
     const add = (name, ws, widths) => { if (widths) ws["!cols"] = widths.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
-    add("요약", XLSX.utils.aoa_to_sheet(sum), [22, 24]);
+    add("요약", XLSX.utils.aoa_to_sheet(sum), [22, 24, 9, 9, 9, 9, 11, 11, 11, 12, 6, 7]);
     add("수업·출석", XLSX.utils.aoa_to_sheet(lessonAoa.length > 1 ? lessonAoa : [["안내"], ["이 기간 수업이 없어요"]]), [14, 11, 5, 10, 7, 7, 6, 18, 9, 6, 24]);
     // 지점별 시트: 트레이너마다 칸 묶음을 옆으로 나란히
     const SW = 6, BH = ["날짜", "시작", "종류", "선수/학교", "상태", "메모"];
@@ -2507,6 +2547,62 @@ $("expForm").onsubmit = e => { e.preventDefault(); busy($("expGo"), async () => 
     };
     sheets.forEach((list, name) => { if (list.length) add(name, blockSheet(list)); });
     add("결제", XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ 안내: "이 기간 결제가 없어요" }]), [11, 10, 10, 9, 6, 9, 14, 9, 12, 9, 24]);
+    if (withPay) {
+      const POSN = t => t.position === "ceo" ? "대표" : t.position === "instructor" ? "강사" : (homeBranch(t) && isMgr(t, homeBranch(t))) ? "지점 관리자" : "정직원";
+      const TB = t => t.position === "ceo" ? "전 지점" : BN(homeBranch(t)) || "";
+      // 등록 내역
+      const RG = [["날짜", "지점", "트레이너", "구분", "선수", "결제 금액", "인센티브율", "인센티브", "메모"]];
+      scopeT.forEach(t => {
+        const mine = regsIn.filter(r => r.trainer_id === t.id); if (!mine.length) return;
+        let inc = 0;
+        mine.forEach(r => { const st = salSettingFor(paySt, t.id, r.date.slice(0, 8) + "01"), pct = st ? Number(r.kind === "new" ? st.new_pct : st.re_pct) : 0, v = Math.round(r.amount * pct / 100); inc += v;
+          RG.push([r.date, TB(t), t.name, r.kind === "new" ? "신규" : "재등록", r.athlete || "", r.amount, st ? `${pct}%` : "설정 없음", v, r.memo || ""]); });
+        RG.push([`${t.name} · 신규 ${mine.filter(r => r.kind === "new").length}건 · 재등록 ${mine.filter(r => r.kind === "re").length}건 · 인센티브 ${inc.toLocaleString("ko-KR")}원`], []);
+      });
+      add("등록 내역", XLSX.utils.aoa_to_sheet(RG.length > 1 ? RG : [["안내"], ["이 기간 등록 내역이 없어요"]]), [11, 9, 9, 7, 12, 12, 10, 11, 20]);
+      // 급여: 한 사람 × 한 달
+      const SH = ["월", "지점", "트레이너", "직급", "기본급", "개인·그룹 인원 (강사: 수업 수)", "인원 단가 (강사: 수업 단가)", "인원 수당 (강사: 수업 수당)", "단체 수업", "단체 단가", "단체 수당", "신규 인센티브", "재등록 인센티브", "세전 합계", "공제", "실수령", "미체크"];
+      const SA = [["급여는 달 단위로 계산해요. 기간이 달 중간에서 끝나도 그 달 전체 기준이에요. 미체크 수업은 급여에서 빠져요."], [], SH];
+      months.forEach(m0 => {
+        const k = m0.slice(0, 7), bySum = new Map(); let any = false;
+        scopeT.forEach(t => {
+          const st = salSettingFor(paySt, t.id, m0), lsn = payL.filter(r => r.trainer_id === t.id && String(r.date).slice(0, 7) === k), rg = payRg.filter(r => r.trainer_id === t.id && r.date.slice(0, 7) === k);
+          if (!st && !lsn.length) return; any = true;
+          const c = salCalc(t, st, lsn, rg), L = n => (c.lines.find(x => x[0] === n) || [])[2] || 0, inst = t.position === "instructor";
+          const row = !st ? [`${k}`, TB(t), t.name, POSN(t), "급여 설정 없음"] : [k, TB(t), t.name, POSN(t), inst ? "" : st.base,
+            inst ? c.pgN + c.teamN : c.heads, inst ? st.per_lesson : st.per_head, inst ? L("수업") : L("개인·그룹"),
+            inst ? "" : c.teamN, inst ? "" : st.per_team, inst ? "" : L("단체"), L("신규 등록"), L("재등록"), c.gross, c.ded, c.net, c.unchecked];
+          SA.push(row);
+          if (st) { const b = TB(t), o = bySum.get(b) || [0, 0, 0]; o[0] += c.gross; o[1] += c.ded; o[2] += c.net; bySum.set(b, o); }
+        });
+        if (!any) return;
+        let g = [0, 0, 0];
+        bySum.forEach((o, b) => { SA.push([`${k} ${b} 합계`, "", "", "", "", "", "", "", "", "", "", "", "", o[0], o[1], o[2]]); g = g.map((v, i) => v + o[i]); });
+        SA.push([`${k} 전체 합계`, "", "", "", "", "", "", "", "", "", "", "", "", g[0], g[1], g[2]], []);
+      });
+      add("급여", XLSX.utils.aoa_to_sheet(SA.length > 3 ? SA : [["안내"], ["볼 수 있는 급여 정보가 없어요"]]), [9, 9, 9, 10, 11, 12, 12, 12, 8, 9, 11, 11, 11, 12, 10, 12, 7]);
+      // 연차: 위 = 남은 연차(오늘 기준), 아래 = 고른 기간 사용 내역
+      const D = m => Math.round(m / DAYMIN * 100) / 100;
+      const LV = [[`남은 연차 (${todayIso()} 기준)`], ["지점", "트레이너", "직급", "계약 시작", "지금 기간", "기본", "포상", "총", "연차 사용", "시간차 사용", "남음(일)", "남음(시간)"]];
+      scopeT.forEach(t => {
+        const cs = lvSt.filter(c => c.trainer_id === t.id);
+        if (!cs.length) { LV.push([TB(t), t.name, POSN(t), "계약 없음"]); return; }
+        const per = lvPeriod(cs, 0), c = lvCalc(cs, lvLg.filter(l => l.trainer_id === t.id), per);
+        const uA = c.inP.filter(l => l.kind === "annual").reduce((a, l) => a + l.minutes, 0), uH = c.inP.filter(l => l.kind === "hour").reduce((a, l) => a + l.minutes, 0);
+        LV.push([TB(t), t.name, POSN(t), cs[cs.length - 1].start_month.slice(0, 7), `${per.from} ~ ${per.to}`, D(c.base), D(c.bonus), D(c.total), D(uA), D(uH), D(c.left), lvHM(Math.max(0, c.left))]);
+      });
+      LV.push([], [`사용 내역 (${from} ~ ${to})`], ["트레이너", "구분", "시작일", "종료일", "요일", "사용(일)", "사용(시간)", "사유 · 시간대", "입력한 사람"]);
+      let anyLog = false;
+      scopeT.forEach(t => {
+        const mine = lvLg.filter(l => l.trainer_id === t.id && l.date >= from && l.date <= to); if (!mine.length) return; anyLog = true;
+        const KN = { annual: "연차", hour: "시간차", bonus: "포상" };
+        mine.forEach(l => LV.push([t.name, KN[l.kind], l.date, l.end_date, dow(l.date) + (l.end_date !== l.date ? `~${dow(l.end_date)}` : ""), D(l.minutes), l.kind === "hour" ? lvHM(l.minutes) : "", l.memo || "", l.created_by && l.created_by !== l.trainer_id ? TN(l.created_by) : ""]));
+        const sm = k => D(mine.filter(l => l.kind === k).reduce((a, l) => a + l.minutes, 0));
+        LV.push([`${t.name} · 연차 ${sm("annual")}일 · 시간차 ${sm("hour")}일 · 포상 ${sm("bonus")}일`], []);
+      });
+      if (!anyLog) LV.push(["이 기간 사용 기록이 없어요"]);
+      add("연차", XLSX.utils.aoa_to_sheet(LV), [10, 10, 10, 10, 24, 8, 8, 8, 10, 11, 9, 12]);
+    }
     const ckRows = cks.slice().sort((a, b) => tCmp(a.trainer_id, b.trainer_id) || a.trainer_id - b.trainer_id || a.work_date.localeCompare(b.work_date)).map(c => ({ 날짜: c.work_date, 요일: dow(c.work_date), 지점: BN(c.branch_id), 트레이너: TN(c.trainer_id), 출근시간: hm(c.checked_at), 관리자수정: c.edited_by ? "예" : "" }));
     add("출근 기록", XLSX.utils.json_to_sheet(ckRows.length ? ckRows : [{ 안내: "이 기간 출근 기록이 없어요" }]), [11, 5, 10, 14, 9, 9]);
     const msAll = await fetchAll("measurements", "*", q => q.gte("measured_on", from).lte("measured_on", to).order("measured_on"));
